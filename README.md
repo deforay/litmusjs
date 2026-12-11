@@ -10,7 +10,7 @@ Form validation declared in your markup. It has no dependencies, styles with CSS
 - Presets for Bootstrap 3, 4 and 5
 - About 13 KB gzipped before minification
 
-Open `demo/index.html` in a browser to try each mode.
+Try it: [live demo](https://deforay.github.io/litmusjs/demo/). The same page is at `demo/index.html`.
 
 ## Files
 
