@@ -21,7 +21,7 @@ For apps that run on intranets or unreliable connections, copy the file into the
 
 ```sh
 curl -L -o public/assets/js/litmus.legacy.min.js \
-  https://github.com/deforay/litmusjs/raw/v1.2.0/dist/litmus.legacy.min.js
+  https://github.com/deforay/litmusjs/raw/v1.2.1/dist/litmus.legacy.min.js
 ```
 
 ```html
@@ -34,19 +34,19 @@ To upgrade, download the new tag, read its release notes, and test the project's
 
 ```html
 <!-- New API: window.Litmus -->
-<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.0/dist/litmus.min.js"
-        integrity="sha384-KepoOIuHyA8nRLXQwWAW4w4aixdxg5FN3eA3/yrA4Q2T2NA1DkY/ajsyYFfK0Xxb"
+<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.1/dist/litmus.min.js"
+        integrity="sha384-gRjdm96wb1TO0sZaS+uR0zTa8zXG4xpsVO08J+W1N0+L0rsnI7nU+WETwVoXM7OD"
         crossorigin="anonymous"></script>
 
 <!-- New API plus deforayValidator.init() and the old helpers -->
-<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.0/dist/litmus.legacy.min.js"
-        integrity="sha384-6YqBZorQGzdCF8N0tEYOEPAFO37zIbYiLvCDwkKbhUE7ogdJNvy2LaJUWBDHbpLR"
+<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.1/dist/litmus.legacy.min.js"
+        integrity="sha384-7nrV+s+mDrcefACv/NtlC7LEir8Qz4spPpoqxJSQRhsU9wTgK0oHCQmcuxYhc6OP"
         crossorigin="anonymous"></script>
 ```
 
 ```js
 // ES module
-import { Validator } from 'https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.0/dist/litmus.esm.min.js';
+import { Validator } from 'https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.1/dist/litmus.esm.min.js';
 ```
 
 Always pin an exact version. A tagged URL never changes, which is what lets the `integrity` hash work. Each release lists its hashes; to compute one yourself:
