@@ -1,0 +1,1060 @@
+/*! @deforay/litmus v__LITMUS_VERSION__ | MIT License */
+
+/**
+ * Declarative form validation with no dependencies.
+ *
+ * Rules come from three places on each field, in this order of precedence:
+ *   1. data-validate="required|email|minLength:3|between:1,10"
+ *   2. native attributes: required, type=email|url|number, minlength, maxlength, min, max, pattern
+ *   3. legacy classes from deforayValidation.js: isRequired, isEmail, minLength_5, ...
+ *
+ * See README.md for the full guide.
+ */
+
+export const version = '__LITMUS_VERSION__';
+const STYLES = __LITMUS_CSS__;
+
+/* ------------------------------------------------------------------ *
+ * Small helpers
+ * ------------------------------------------------------------------ */
+
+const SKIP_TYPES = new Set(['submit', 'button', 'reset', 'image']);
+const FIELD_TAGS = new Set(['INPUT', 'SELECT', 'TEXTAREA']);
+
+const isThenable = (v) => v != null && typeof v.then === 'function';
+const isCheckable = (el) => el.type === 'checkbox' || el.type === 'radio';
+const charCount = (s) => Array.from(String(s)).length;
+const size = (v) => (Array.isArray(v) ? v.length : charCount(v));
+const splitClasses = (s) => String(s || '').split(/\s+/).filter(Boolean);
+const addClasses = (el, s) => splitClasses(s).forEach((c) => el.classList.add(c));
+const removeClasses = (el, s) => splitClasses(s).forEach((c) => el.classList.remove(c));
+
+/** True for null, '', whitespace-only strings and empty arrays (unchecked groups, empty multi-selects). */
+export function isEmpty(value) {
+  if (value == null) return true;
+  if (Array.isArray(value)) return !value.some((v) => String(v).trim() !== '');
+  return String(value).trim() === '';
+}
+
+const NUMBER_RE = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+/** Parses a plain decimal number. Returns NaN for anything else ('0x1A', '12abc', ''). */
+export function toNumber(value) {
+  const s = String(value ?? '').trim();
+  return NUMBER_RE.test(s) ? Number(s) : NaN;
+}
+
+function resolveElement(target, doc = globalThis.document) {
+  if (!target) return null;
+  if (typeof target !== 'string') return target;
+  const byId = doc.getElementById(target.replace(/^#/, ''));
+  if (byId) return byId;
+  try {
+    return doc.querySelector(target);
+  } catch {
+    return null;
+  }
+}
+
+function isVisible(el) {
+  const target = widgetFor(el) || el;
+  if (typeof target.checkVisibility === 'function') {
+    return target.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true });
+  }
+  const view = target.ownerDocument.defaultView;
+  for (let n = target; n && n.nodeType === 1; n = n.parentElement) {
+    if (n.hidden || view.getComputedStyle(n).display === 'none') return false;
+  }
+  return view.getComputedStyle(target).visibility !== 'hidden';
+}
+
+/** The visible replacement that select2, chosen or tom-select draws for a hidden <select>. */
+function widgetFor(el) {
+  if (el.tomselect && el.tomselect.wrapper) return el.tomselect.wrapper;
+  const next = el.nextElementSibling;
+  if (next && next.matches('.select2-container, .select2, .chosen-container')) return next;
+  return null;
+}
+
+function highlightTarget(el) {
+  const widget = widgetFor(el);
+  if (!widget) return null;
+  return widget.querySelector('.select2-selection, .ts-control, .chosen-single, .chosen-choices') || widget;
+}
+
+function fieldLabel(el) {
+  const doc = el.ownerDocument;
+  let text = '';
+  if (el.labels && el.labels.length) text = el.labels[0].textContent;
+  else if (el.getAttribute('aria-label')) text = el.getAttribute('aria-label');
+  else if (el.getAttribute('aria-labelledby')) {
+    text = el.getAttribute('aria-labelledby').split(/\s+/)
+      .map((id) => doc.getElementById(id)?.textContent || '').join(' ');
+  } else if (el.placeholder) text = el.placeholder;
+  return text.replace(/\s+/g, ' ').replace(/[\s*:]+$/, '').trim();
+}
+
+const warned = new Set();
+function warnOnce(key, ...args) {
+  if (warned.has(key)) return;
+  warned.add(key);
+  console.warn('[litmus]', ...args);
+}
+
+/* ------------------------------------------------------------------ *
+ * Rules and messages
+ * ------------------------------------------------------------------ */
+
+const registry = new Map();
+const fieldChecks = [];
+
+/**
+ * Registers a rule, or replaces one.
+ *
+ *   addRule('even', (value) => toNumber(value) % 2 === 0, 'Please enter an even number.');
+ *   addRule('username', {
+ *     validate: async (value) => (await fetch(`/check?u=${value}`)).ok || 'That username is taken.',
+ *   });
+ *
+ * validate(value, args, ctx) returns true (pass), false (fail with the rule's message)
+ * or a non-empty string (fail with that message), or a Promise of one of those.
+ * value is a string, or an array for checkbox groups and multi-selects.
+ * Rules are skipped for empty values unless the definition sets skipEmpty: false.
+ */
+export function addRule(name, definition, message) {
+  const def = typeof definition === 'function' ? { validate: definition } : { ...definition };
+  if (message !== undefined) def.message = message;
+  if (typeof def.validate !== 'function') throw new TypeError(`Rule "${name}" needs a validate function`);
+  registry.set(name, { skipEmpty: true, ...def });
+}
+
+/**
+ * Adds a check that runs on every field before its rules, whatever rules it has.
+ * Return a message to fail the field, or nothing to pass.
+ */
+export function addFieldCheck(fn) {
+  fieldChecks.push(fn);
+}
+
+/** Default English messages. Placeholders: {0}, {1}, {args}, {label}. */
+export const messages = {
+  invalid: 'Please check this field.',
+  required: (args, ctx) => (isCheckable(ctx.el) || ctx.el.tagName === 'SELECT'
+    ? 'Please select an option.'
+    : 'This field is required.'),
+  email: 'Please enter a valid email address.',
+  numeric: 'Please enter a valid number.',
+  integer: 'Please enter a whole number.',
+  digits: 'Please enter digits only.',
+  alpha: 'Please use letters only.',
+  alphaNum: 'Please use letters and numbers only.',
+  minLength: (args, ctx) => (Array.isArray(ctx.value)
+    ? 'Please select at least {0}.'
+    : 'Please enter at least {0} characters.'),
+  maxLength: (args, ctx) => (Array.isArray(ctx.value)
+    ? 'Please select no more than {0}.'
+    : 'Please enter no more than {0} characters.'),
+  exactLength: 'Please enter exactly {0} characters.',
+  min: 'Please enter {0} or more.',
+  max: 'Please enter {0} or less.',
+  between: 'Please enter a value between {0} and {1}.',
+  in: 'Please enter one of: {args}.',
+  url: 'Please enter a valid web address, starting with http:// or https://.',
+  phone: 'Please enter a valid phone number.',
+  port: 'Please enter a port number from 1 to 65535.',
+  pattern: 'Please match the requested format.',
+  match: (args, ctx) => (ctx.el.type === 'password'
+    ? 'The passwords do not match.'
+    : 'The values do not match.'),
+};
+
+/** Overrides default messages, for example to translate them. */
+export function setMessages(overrides) {
+  Object.assign(messages, overrides);
+}
+
+const EMAIL_RE = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+
+function fieldsByName(root, name) {
+  return Array.from(root.querySelectorAll('input, select, textarea')).filter((e) => e.name === name);
+}
+
+addRule('required', { skipEmpty: false, validate: (v) => !isEmpty(v) });
+addRule('email', (v) => EMAIL_RE.test(String(v).trim()));
+addRule('numeric', (v) => !Number.isNaN(toNumber(v)));
+addRule('integer', (v) => /^[-+]?\d+$/.test(String(v).trim()));
+addRule('digits', (v) => /^\d+$/.test(String(v).trim()));
+addRule('alpha', (v) => /^[\p{L}\p{M}\s]+$/u.test(v));
+addRule('alphaNum', (v) => /^[\p{L}\p{M}\p{N}]+$/u.test(v));
+addRule('minLength', (v, [n]) => size(v) >= Number(n));
+addRule('maxLength', (v, [n]) => size(v) <= Number(n));
+addRule('exactLength', (v, [n]) => size(v) === Number(n));
+addRule('min', (v, [n]) => toNumber(v) >= Number(n));
+addRule('max', (v, [n]) => toNumber(v) <= Number(n));
+addRule('between', (v, [a, b]) => {
+  const x = toNumber(v);
+  return x >= Number(a) && x <= Number(b);
+});
+addRule('in', (v, args) => args.map((a) => a.trim().toLowerCase()).includes(String(v).trim().toLowerCase()));
+addRule('url', (v) => {
+  try {
+    const u = new URL(String(v).trim());
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+});
+addRule('phone', (v) => {
+  const s = String(v).trim();
+  const digits = s.replace(/\D/g, '').length;
+  return /^\+?[\d\s().-]+$/.test(s) && digits >= 5 && digits <= 15;
+});
+addRule('port', (v) => /^\d+$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 65535);
+addRule('pattern', (v, args, { el }) => {
+  // The regex comes from data-pattern or pattern, because | and , in a regex
+  // would clash with the data-validate syntax.
+  const source = el.getAttribute('data-pattern') ?? el.getAttribute('pattern');
+  if (!source) return true;
+  try {
+    return new RegExp(`^(?:${source})$`, 'u').test(v);
+  } catch {
+    return new RegExp(`^(?:${source})$`).test(v);
+  }
+});
+addRule('match', (v, [target], { el, root }) => {
+  // match:#password or match:password compares with that field.
+  // Plain `match` compares with the other fields of the same name (the legacy confirmPassword pattern).
+  if (target) {
+    let other = null;
+    try { other = root.querySelector(target); } catch { /* not a selector */ }
+    other = other || fieldsByName(root, target)[0] || resolveElement(target, el.ownerDocument);
+    return !other || other.value === v;
+  }
+  return fieldsByName(root, el.name).every((x) => x === el || x.value === v);
+});
+
+/* Legacy class names from deforayValidation.js, mapped to rules. */
+const LEGACY_CLASSES = {
+  isRequired: [['required']],
+  isEmail: [['email']],
+  isNumeric: [['numeric']],
+  isAlpha: [['alpha']],
+  isAlphaNum: [['alphaNum']],
+  confirmPassword: [['match']],
+  isMobile: [['phone']],
+  isPincode: [['digits'], ['exactLength', ['6']]],
+  isValidPort: [['port']],
+  isValidSSL: [['in', ['tls', 'ssl', 'starttls', 'none']]],
+};
+const LEGACY_PREFIXED = /^(minLength|maxLength|exactLength|isNumericBetween)_(.+)$/;
+
+function legacyRules(cls) {
+  if (LEGACY_CLASSES[cls]) return LEGACY_CLASSES[cls];
+  const m = LEGACY_PREFIXED.exec(cls);
+  if (!m) return [];
+  const args = m[2].split('_');
+  return [[m[1] === 'isNumericBetween' ? 'between' : m[1], args]];
+}
+
+/* ------------------------------------------------------------------ *
+ * Options
+ * ------------------------------------------------------------------ */
+
+export const defaults = {
+  /** 'inline' | 'summary' | 'alert' | 'none', or an array such as ['inline', 'summary'] */
+  display: 'inline',
+  /** A key of `presets`, e.g. 'bootstrap5' */
+  preset: null,
+  classes: {
+    invalid: 'lt-invalid',
+    valid: 'lt-valid',
+    message: 'lt-message',
+    summary: 'lt-summary',
+    container: 'lt-has-error',
+  },
+  /** Selector for a wrapper that also gets classes.container, e.g. '.form-group' */
+  container: null,
+  /** Mark fields that pass, too */
+  showValid: false,
+  /** Re-check fields as the user types, after they have left the field or tried to submit */
+  live: true,
+  /** Intercept the form's submit event and block it while invalid */
+  handleSubmit: true,
+  /** Called instead of submitting when the form is valid: (result, event) => void */
+  onValid: null,
+  /** Called after a failed submit: (result, event) => void */
+  onInvalid: null,
+  focusInvalid: true,
+  scroll: true,
+  validateHidden: false,
+  validateDisabled: false,
+  nativeAttributes: true,
+  legacyClasses: true,
+  /** Use the field's title attribute as its error message (as the old library did) */
+  useTitle: false,
+  messages: {},
+  summaryTarget: null,
+  summaryTitle: 'Please fix the following:',
+  alert: (message) => globalThis.alert(message),
+  injectStyles: true,
+  /** CSP nonce for the injected <style> */
+  nonce: null,
+};
+
+export const presets = {
+  bootstrap5: {
+    classes: { invalid: 'is-invalid', valid: 'is-valid', message: 'invalid-feedback d-block', summary: 'alert alert-danger', container: '' },
+  },
+  bootstrap4: {
+    classes: { invalid: 'is-invalid', valid: 'is-valid', message: 'invalid-feedback d-block', summary: 'alert alert-danger', container: '' },
+  },
+  bootstrap3: {
+    container: '.form-group',
+    classes: { invalid: '', valid: '', message: 'help-block', summary: 'alert alert-danger', container: 'has-error' },
+  },
+};
+
+function injectStyles(doc, nonce) {
+  if (!STYLES || doc.getElementById('lt-styles')) return;
+  const style = doc.createElement('style');
+  style.id = 'lt-styles';
+  if (nonce) style.nonce = nonce;
+  style.textContent = STYLES;
+  // Prepend, so the page's own stylesheets win at equal specificity.
+  (doc.head || doc.documentElement).prepend(style);
+}
+
+/* ------------------------------------------------------------------ *
+ * Validator
+ * ------------------------------------------------------------------ */
+
+const instances = new WeakMap();
+let uid = 0;
+
+/**
+ * @typedef {{ element: Element, name: string, rule: string, message: string }} FieldError
+ * @typedef {{ valid: boolean, errors: FieldError[], first: FieldError|null }} Result
+ */
+
+export class Validator {
+  /**
+   * Attaches to a form (or any container of fields). Creating a second Validator
+   * for the same element returns the first one, with the new options merged in.
+   */
+  constructor(target, options = {}) {
+    const root = resolveElement(target);
+    if (!root) throw new Error(`[litmus] Form not found: ${target}`);
+    const existing = instances.get(root);
+    if (existing) {
+      existing.configure(options);
+      return existing;
+    }
+    this.root = root;
+    this.doc = root.ownerDocument;
+    this.id = ++uid;
+    this._userOptions = {};
+    this._messageEls = new WeakMap();
+    this._touched = new WeakSet();
+    this._errors = new Map();
+    this._seq = new WeakMap();
+    this._submitted = false;
+    this._bypass = false;
+    this._off = [];
+    this.configure(options);
+    instances.set(root, this);
+    this._bind();
+  }
+
+  /** The Validator already attached to a form, or null. */
+  static get(target) {
+    const root = resolveElement(target);
+    return (root && instances.get(root)) || null;
+  }
+
+  /** Merges in new options. */
+  configure(options = {}) {
+    const user = { ...this._userOptions, ...options };
+    user.classes = { ...this._userOptions.classes, ...options.classes };
+    user.messages = { ...this._userOptions.messages, ...options.messages };
+    this._userOptions = user;
+    const preset = presets[user.preset] || {};
+    this.options = {
+      ...defaults,
+      ...preset,
+      ...user,
+      classes: { ...defaults.classes, ...preset.classes, ...user.classes },
+      messages: { ...user.messages },
+    };
+    if (this.options.injectStyles) injectStyles(this.doc, this.options.nonce);
+    if (this.options.handleSubmit && this.root.tagName === 'FORM') this.root.noValidate = true;
+    return this;
+  }
+
+  /** The fields in the form, in document order. Fields inside [data-lt-ignore] are left out. */
+  fields() {
+    const list = this.root.tagName === 'FORM'
+      ? Array.from(this.root.elements)
+      : Array.from(this.root.querySelectorAll('input, select, textarea'));
+    return list.filter((el) => FIELD_TAGS.has(el.tagName)
+      && !SKIP_TYPES.has(el.type)
+      && !el.closest('[data-lt-ignore]'));
+  }
+
+  /** The rules that apply to one field: [{ name, args }], with required first. */
+  rulesFor(el) {
+    const out = [];
+    const seen = new Set();
+    const add = (name, args = []) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      out.push({ name, args: args.map(String) });
+    };
+    const spec = el.getAttribute('data-validate');
+    if (spec) {
+      for (const part of spec.split('|')) {
+        const token = part.trim();
+        if (!token) continue;
+        const i = token.indexOf(':');
+        add(i < 0 ? token : token.slice(0, i), i < 0 ? [] : token.slice(i + 1).split(','));
+      }
+    }
+    if (this.options.nativeAttributes) {
+      if (el.required) add('required');
+      if (el.type === 'email') add('email');
+      if (el.type === 'url') add('url');
+      if (el.type === 'number') add('numeric');
+      if (el.hasAttribute('minlength')) add('minLength', [el.getAttribute('minlength')]);
+      if (el.hasAttribute('maxlength') && el.maxLength >= 0) add('maxLength', [el.getAttribute('maxlength')]);
+      if (el.type === 'number' || el.type === 'range') {
+        if (el.getAttribute('min') !== null && el.getAttribute('min') !== '') add('min', [el.getAttribute('min')]);
+        if (el.getAttribute('max') !== null && el.getAttribute('max') !== '') add('max', [el.getAttribute('max')]);
+      }
+      if (el.hasAttribute('pattern')) add('pattern');
+    }
+    if (this.options.legacyClasses) {
+      for (const cls of el.classList) {
+        for (const [name, args] of legacyRules(cls)) add(name, args);
+      }
+    }
+    out.sort((a, b) => (b.name === 'required') - (a.name === 'required'));
+    return out;
+  }
+
+  /** Checks every field and shows the errors. Resolves to a Result. */
+  async validate(opts = {}) {
+    const units = this._units();
+    const result = await this._run(units, false);
+    this._apply(result, units, opts);
+    return result;
+  }
+
+  /** Like validate(), but synchronous. Async rules are skipped with a warning. */
+  validateSync(opts = {}) {
+    const units = this._units();
+    const result = this._run(units, true);
+    this._apply(result, units, opts);
+    return result;
+  }
+
+  /** Checks without showing anything. Resolves to true or false. */
+  async isValid() {
+    return (await this._run(this._units(), false)).valid;
+  }
+
+  /** Checks one field and updates its message. Resolves to its message, or null. */
+  async validateField(target) {
+    const el = resolveElement(target, this.doc) || this.root.querySelector(`[name="${target}"]`);
+    const unit = el && this._unitFor(el);
+    if (!unit) return null;
+    const error = await this._check(unit);
+    this._renderUnit(unit, error);
+    return error ? error.message : null;
+  }
+
+  /**
+   * Shows errors you already have, for example from the server.
+   *   v.showErrors({ email: 'This email is already registered.' })
+   */
+  showErrors(errors, opts = {}) {
+    const list = Array.isArray(errors)
+      ? errors
+      : Object.entries(errors).map(([name, message]) => ({ name, message }));
+    const units = this._units({ all: true });
+    const found = [];
+    for (const { name, element, message } of list) {
+      const el = element ? resolveElement(element, this.doc) : null;
+      const unit = units.find((u) => (el ? u.group.includes(el) : u.el.name === name || u.el.id === name));
+      if (!unit) {
+        warnOnce(`showErrors:${name}`, `showErrors: no field named "${name}"`);
+        continue;
+      }
+      found.push({ element: unit.el, name: unit.el.name || unit.el.id, rule: 'server', message, unit });
+    }
+    for (const e of found) this._renderUnit(e.unit, e);
+    const result = makeResult(found.map(({ unit, ...e }) => e));
+    this._finish(result, opts);
+    return result;
+  }
+
+  /** Removes every message and highlight. */
+  reset() {
+    for (const unit of this._units({ all: true })) this._renderUnit(unit, null, { neutral: true });
+    this._errors.clear();
+    this._renderSummary([]);
+    this._submitted = false;
+  }
+
+  /** Removes the errors and every listener. */
+  destroy() {
+    this.reset();
+    this._summary?.remove();
+    this._off.forEach((off) => off());
+    this._off = [];
+    instances.delete(this.root);
+  }
+
+  /* ---------------- internals ---------------- */
+
+  _shouldValidate(el) {
+    if (!this.options.validateDisabled && el.disabled) return false;
+    if (!this.options.validateDisabled && el.closest('fieldset[disabled]')) return false;
+    if (!this.options.validateHidden && el.type !== 'hidden' && !isVisible(el)) return false;
+    return true;
+  }
+
+  /** Groups checkbox/radio fields by name; one unit per field otherwise. */
+  _units({ all = false } = {}) {
+    const fields = this.fields();
+    const units = [];
+    const groups = new Set();
+    for (const el of fields) {
+      let group = [el];
+      if (isCheckable(el) && el.name) {
+        if (groups.has(el.name)) continue;
+        groups.add(el.name);
+        group = fields.filter((x) => isCheckable(x) && x.name === el.name);
+      }
+      const active = all ? group : group.filter((x) => this._shouldValidate(x));
+      if (!active.length) continue;
+      const rules = [];
+      let owner = active[0];
+      for (const x of active) {
+        const own = this.rulesFor(x);
+        if (own.length && !rules.length) owner = x;
+        for (const r of own) if (!rules.some((y) => y.name === r.name)) rules.push(r);
+      }
+      rules.sort((a, b) => (b.name === 'required') - (a.name === 'required'));
+      if (!all && !rules.length && !fieldChecks.length) continue;
+      units.push({ el: owner, group, rules });
+    }
+    return units;
+  }
+
+  _unitFor(el) {
+    return this._units({ all: true }).find((u) => u.group.includes(el)) || null;
+  }
+
+  _value(unit) {
+    const { el } = unit;
+    if (isCheckable(el)) return unit.group.filter((x) => x.checked).map((x) => x.value);
+    if (el.tagName === 'SELECT' && el.multiple) return Array.from(el.selectedOptions).map((o) => o.value);
+    return el.value ?? '';
+  }
+
+  /** Returns an error object, null, or a Promise of either. */
+  _check(unit) {
+    const ctx = { el: unit.el, group: unit.group, root: this.root, form: this.root, validator: this };
+    ctx.value = this._value(unit);
+    for (const check of fieldChecks) {
+      for (const x of unit.group) {
+        const m = check(x, ctx);
+        if (m) return { rule: 'check', message: String(m) };
+      }
+    }
+    if (!this._shouldValidate(unit.el) && !unit.group.some((x) => this._shouldValidate(x))) return null;
+    return this._runRules(unit.rules, 0, ctx, isEmpty(ctx.value));
+  }
+
+  _runRules(list, start, ctx, empty) {
+    for (let i = start; i < list.length; i++) {
+      const { name, args } = list[i];
+      const rule = registry.get(name);
+      if (!rule) {
+        warnOnce(`rule:${name}`, `Unknown rule "${name}" on`, ctx.el);
+        continue;
+      }
+      if (empty && rule.skipEmpty) continue;
+      let res;
+      try {
+        res = rule.validate(ctx.value, args, ctx);
+      } catch (err) {
+        console.error(`[litmus] Rule "${name}" threw`, err);
+        continue;
+      }
+      if (isThenable(res)) {
+        return Promise.resolve(res).then(
+          (r) => this._outcome(r, list[i], ctx) || this._runRules(list, i + 1, ctx, empty),
+          (err) => {
+            console.error(`[litmus] Rule "${name}" rejected`, err);
+            return this._runRules(list, i + 1, ctx, empty);
+          },
+        );
+      }
+      const error = this._outcome(res, list[i], ctx);
+      if (error) return error;
+    }
+    return null;
+  }
+
+  _outcome(res, { name, args }, ctx) {
+    if (res === false) return { rule: name, message: this._message(name, args, ctx) };
+    if (typeof res === 'string' && res !== '') return { rule: name, message: res };
+    return null;
+  }
+
+  _message(name, args, ctx) {
+    const { el } = ctx;
+    const key = `msg${name[0].toUpperCase()}${name.slice(1)}`;
+    let m = el.dataset[key] ?? el.dataset.msg;
+    if (m == null && el.title && (this.options.useTitle || el.classList.contains('useTitle'))) m = el.title;
+    if (m == null) m = this.options.messages[name] ?? messages[name] ?? registry.get(name)?.message ?? messages.invalid;
+    if (typeof m === 'function') m = m(args, ctx);
+    return String(m)
+      .replace(/\{(\d+)\}/g, (_, i) => args[i] ?? '')
+      .replace(/\{args\}/g, args.join(', '))
+      .replace(/\{label\}/g, fieldLabel(el) || 'This field');
+  }
+
+  _run(units, sync) {
+    const checks = units.map((u) => this._check(u));
+    const finish = (found) => makeResult(found
+      .map((error, i) => error && { element: units[i].el, name: units[i].el.name || units[i].el.id, ...error })
+      .filter(Boolean));
+    if (!checks.some(isThenable)) return finish(checks);
+    if (sync) {
+      warnOnce('sync-async', 'An async rule was skipped by validateSync(); use validate() instead.');
+      return finish(checks.map((c) => (isThenable(c) ? null : c)));
+    }
+    return Promise.all(checks).then(finish);
+  }
+
+  _display() {
+    const d = this.options.display;
+    return new Set(Array.isArray(d) ? d : [d]);
+  }
+
+  _apply(result, units, opts = {}) {
+    if (opts.render === false) return;
+    const byEl = new Map(result.errors.map((e) => [e.element, e]));
+    const seen = new Set();
+    for (const unit of units) {
+      seen.add(unit.el);
+      this._renderUnit(unit, byEl.get(unit.el) || null, { neutral: !unit.rules.length });
+    }
+    // Fields that are now hidden or disabled lose any old error.
+    for (const unit of this._units({ all: true })) {
+      if (!seen.has(unit.el) && this._errors.has(unit.el)) this._renderUnit(unit, null, { neutral: true });
+    }
+    this._finish(result, opts);
+  }
+
+  _finish(result, opts) {
+    const display = this._display();
+    this._renderSummary(display.has('summary') ? result.errors : []);
+    if (result.first && display.has('alert') && opts.alert !== false) this.options.alert(result.first.message);
+    if (result.first && this.options.focusInvalid && opts.focus !== false) {
+      if (display.has('summary') && this._summary?.isConnected) this._focus(this._summary);
+      else this._focus(result.first.element);
+    }
+    this.root.dispatchEvent(new (this.doc.defaultView.CustomEvent)('litmus:validated', { bubbles: true, detail: result }));
+  }
+
+  _focus(el) {
+    const target = (widgetFor(el) && highlightTarget(el)) || el;
+    try {
+      target.focus({ preventScroll: true });
+    } catch { /* not focusable */ }
+    if (this.options.scroll && typeof target.scrollIntoView === 'function') {
+      const reduce = this.doc.defaultView.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }
+  }
+
+  _renderUnit(unit, error, { neutral = false } = {}) {
+    const { classes } = this.options;
+    const display = this._display();
+    const targets = [];
+    for (const x of unit.group) {
+      targets.push(x);
+      const h = highlightTarget(x);
+      if (h) targets.push(h);
+    }
+    const container = this.options.container ? unit.el.closest(this.options.container) : null;
+    const wasInvalid = this._errors.has(unit.el);
+
+    if (error) {
+      this._errors.set(unit.el, { element: unit.el, name: unit.el.name || unit.el.id, ...error });
+      for (const t of targets) {
+        removeClasses(t, classes.valid);
+        addClasses(t, classes.invalid);
+      }
+      unit.group.forEach((x) => x.setAttribute('aria-invalid', 'true'));
+      if (container) addClasses(container, classes.container);
+      if (display.has('inline')) {
+        const msg = this._messageEl(unit);
+        msg.textContent = error.message;
+        for (const x of unit.group) {
+          const ids = splitClasses(x.getAttribute('aria-describedby'));
+          if (!ids.includes(msg.id)) x.setAttribute('aria-describedby', [...ids, msg.id].join(' '));
+        }
+      } else {
+        this._removeMessage(unit);
+      }
+      if (!wasInvalid) unit.el.dispatchEvent(new (this.doc.defaultView.CustomEvent)('litmus:invalid', { bubbles: true, detail: error }));
+      return;
+    }
+
+    this._errors.delete(unit.el);
+    for (const t of targets) {
+      removeClasses(t, classes.invalid);
+      if (this.options.showValid && !neutral) addClasses(t, classes.valid);
+      else removeClasses(t, classes.valid);
+    }
+    unit.group.forEach((x) => x.removeAttribute('aria-invalid'));
+    if (container) removeClasses(container, classes.container);
+    this._removeMessage(unit);
+    if (wasInvalid) unit.el.dispatchEvent(new (this.doc.defaultView.CustomEvent)('litmus:valid', { bubbles: true }));
+  }
+
+  _messageEl(unit) {
+    let msg = this._messageEls.get(unit.el);
+    if (msg && msg.isConnected) {
+      msg.className = '';
+      addClasses(msg, this.options.classes.message);
+      return msg;
+    }
+    msg = this.doc.createElement('div');
+    addClasses(msg, this.options.classes.message);
+    msg.id = `lt-msg-${this.id}-${++uid}`;
+    msg.setAttribute('data-lt-message', '');
+
+    const slot = this._messageSlot(unit);
+    if (slot) {
+      slot.appendChild(msg);
+    } else {
+      const last = unit.group[unit.group.length - 1];
+      const anchor = widgetFor(last)
+        || (isCheckable(last) && last.closest('.form-check, .checkbox, .radio, label'))
+        || last.closest('.input-group')
+        || last;
+      anchor.insertAdjacentElement('afterend', msg);
+    }
+    this._messageEls.set(unit.el, msg);
+    return msg;
+  }
+
+  /** An explicit place for the message: data-lt-message="#sel" on the field, or [data-lt-message-for="name"]. */
+  _messageSlot(unit) {
+    const sel = unit.el.getAttribute('data-lt-message');
+    if (sel) return resolveElement(sel, this.doc);
+    const key = unit.el.name || unit.el.id;
+    if (!key) return null;
+    return Array.from(this.doc.querySelectorAll('[data-lt-message-for]'))
+      .find((n) => n.getAttribute('data-lt-message-for') === key) || null;
+  }
+
+  _removeMessage(unit) {
+    const msg = this._messageEls.get(unit.el);
+    if (!msg) return;
+    for (const x of unit.group) {
+      const ids = splitClasses(x.getAttribute('aria-describedby')).filter((id) => id !== msg.id);
+      if (ids.length) x.setAttribute('aria-describedby', ids.join(' '));
+      else x.removeAttribute('aria-describedby');
+    }
+    msg.remove();
+    this._messageEls.delete(unit.el);
+  }
+
+  _renderSummary(errors) {
+    if (!errors.length) {
+      if (this._summary) this._summary.hidden = true;
+      return;
+    }
+    let box = this._summary;
+    if (!box) {
+      const target = this.options.summaryTarget && resolveElement(this.options.summaryTarget, this.doc);
+      box = this.doc.createElement('div');
+      box.setAttribute('role', 'alert');
+      box.tabIndex = -1;
+      if (target) target.appendChild(box);
+      else this.root.prepend(box);
+      this._summary = box;
+    }
+    box.className = '';
+    addClasses(box, this.options.classes.summary);
+    box.hidden = false;
+    box.replaceChildren();
+    if (this.options.summaryTitle) {
+      const title = this.doc.createElement('p');
+      title.className = 'lt-summary-title';
+      title.textContent = this.options.summaryTitle;
+      box.appendChild(title);
+    }
+    const list = this.doc.createElement('ul');
+    for (const e of errors) {
+      const li = this.doc.createElement('li');
+      const a = this.doc.createElement('a');
+      a.href = e.element.id ? `#${e.element.id}` : '#';
+      const label = fieldLabel(e.element);
+      a.textContent = label ? `${label}: ${e.message}` : e.message;
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        this._focus(e.element);
+      });
+      li.appendChild(a);
+      list.appendChild(li);
+    }
+    box.appendChild(list);
+  }
+
+  /** Errors on screen now, in document order. */
+  _currentErrors() {
+    return Array.from(this._errors.values()).sort((a, b) => (
+      a.element.compareDocumentPosition(b.element) & 4 ? -1 : 1));
+  }
+
+  _live(el) {
+    if (!this.options.live || !el || !FIELD_TAGS.has(el.tagName)) return;
+    const unit = this._units().find((u) => u.group.includes(el));
+    if (!unit) return;
+    const seq = (this._seq.get(unit.el) || 0) + 1;
+    this._seq.set(unit.el, seq);
+    const done = (error) => {
+      if (this._seq.get(unit.el) !== seq) return; // a newer check has started
+      this._renderUnit(unit, error, { neutral: !unit.rules.length });
+      if (this._summary && !this._summary.hidden && this._display().has('summary')) {
+        this._renderSummary(this._currentErrors());
+      }
+    };
+    const res = this._check(unit);
+    if (isThenable(res)) res.then(done);
+    else done(res);
+  }
+
+  _bind() {
+    const on = (type, fn, capture = false) => {
+      this.root.addEventListener(type, fn, capture);
+      this._off.push(() => this.root.removeEventListener(type, fn, capture));
+    };
+    const isActive = (el) => this._errors.has(el) || this._submitted
+      || (isCheckable(el) && el.name && [...this._errors.keys()].some((k) => k.name === el.name));
+
+    on('input', (e) => {
+      this._touched.add(e.target);
+      if (isActive(e.target)) this._live(e.target);
+    });
+    // Leaving a field by clicking a button inside the form: a message shown on blur would push
+    // the button down between mousedown and mouseup, and the click would be lost.
+    // Hold blur checks until the pointer is released and the click has fired.
+    const held = new Set();
+    let pressing = false;
+    const release = () => {
+      pressing = false;
+      setTimeout(() => {
+        held.forEach((el) => this._live(el));
+        held.clear();
+      }, 0);
+    };
+    on('pointerdown', () => {
+      pressing = true;
+      this.doc.addEventListener('pointerup', release, { once: true });
+      this.doc.addEventListener('pointercancel', release, { once: true });
+    }, true);
+    on('focusout', (e) => {
+      if (!this._touched.has(e.target)) return;
+      if (pressing) held.add(e.target);
+      else this._live(e.target);
+    });
+    on('change', (e) => {
+      const el = e.target;
+      this._touched.add(el);
+      // Typed fields are checked on blur instead (below); a change event also fires then.
+      const picked = isCheckable(el) || el.tagName === 'SELECT' || el.type === 'file';
+      if (!picked && !isActive(el)) return;
+      if (pressing && !picked) held.add(el);
+      else this._live(el);
+    });
+
+    // select2 and other jQuery plugins fire change through jQuery, which native listeners never see.
+    const $ = this.doc.defaultView.jQuery;
+    if ($) {
+      const ns = `change.litmus${this.id}`;
+      $(this.root).on(ns, 'select, input', (e) => {
+        if (!e.originalEvent) this._live(e.target);
+      });
+      this._off.push(() => $(this.root).off(ns));
+    }
+
+    if (this.root.tagName === 'FORM') on('submit', (e) => this._onSubmit(e), true);
+  }
+
+  _onSubmit(e) {
+    if (!this.options.handleSubmit) return;
+    if (this._bypass) {
+      this._bypass = false;
+      return;
+    }
+    this._submitted = true;
+    const units = this._units();
+    const pending = this._run(units, false);
+
+    const decide = (result, deferred) => {
+      this._apply(result, units);
+      if (!result.valid) {
+        if (!deferred) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+        this.options.onInvalid?.(result, e);
+        return;
+      }
+      if (this.options.onValid) {
+        if (!deferred) e.preventDefault();
+        this.options.onValid(result, e);
+        return;
+      }
+      if (deferred) this._resubmit(e.submitter);
+    };
+
+    if (!isThenable(pending)) {
+      decide(pending, false);
+      return;
+    }
+    // An async rule is running: hold the submit, then send it again once it passes.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    pending.then((result) => decide(result, true));
+  }
+
+  _resubmit(submitter) {
+    this._bypass = true;
+    const form = this.root;
+    if (typeof form.requestSubmit === 'function') {
+      if (submitter && submitter.form === form) form.requestSubmit(submitter);
+      else form.requestSubmit();
+    } else {
+      this._bypass = false;
+      form.submit();
+    }
+  }
+}
+
+function makeResult(errors) {
+  return { valid: errors.length === 0, errors, first: errors[0] || null };
+}
+
+/** Same as new Validator(target, options). */
+export function attach(target, options) {
+  return new Validator(target, options);
+}
+
+/** Validates once and shows the errors. Resolves to a Result. */
+export function validate(target, options = {}) {
+  return new Validator(target, { handleSubmit: false, ...options }).validate();
+}
+
+/** All registered rules, by name. */
+export const rules = registry;
+
+/* ------------------------------------------------------------------ *
+ * Backward compatibility with deforayValidation.js
+ * ------------------------------------------------------------------ */
+
+/**
+ * Defines window.deforayValidator and the old global helper functions, so pages
+ * written for deforayValidation.js keep working unchanged:
+ *
+ *   if (deforayValidator.init({ formId: 'userForm' })) form.submit();
+ *
+ * Change how every old form looks with one line, before or after the first init():
+ *   deforayValidator.defaults.display = 'inline';
+ */
+export function installLegacy(global = globalThis) {
+  const doc = global.document;
+
+  const api = {
+    version,
+    defaults: {
+      display: 'alert',
+      useTitle: true,
+      handleSubmit: false,
+      nativeAttributes: false,
+      validateHidden: true,
+      validateDisabled: true,
+    },
+    settings: null,
+    form: null,
+
+    /** Validates the form and reports the first error. Returns true or false, synchronously. */
+    init(settings = {}) {
+      const v = this._validator(settings);
+      if (!v) return false;
+      return v.validateSync().valid;
+    },
+
+    /** Validates and highlights, without the alert. Returns the first message, or ''. */
+    validate() {
+      const v = this._validator(this.settings || {});
+      if (!v) return '';
+      const result = v.validateSync({ alert: false, focus: false });
+      return result.first ? result.first.message : '';
+    },
+
+    /** Shows an error message. Replace it to use your own dialog. */
+    printError(error) {
+      global.alert(error, 'err');
+      return false;
+    },
+
+    _validator(settings) {
+      this.settings = settings;
+      const { formId, useTitle, ...rest } = settings;
+      this.form = formId ? doc.getElementById(formId) : null;
+      if (!this.form) {
+        console.error(`[litmus] deforayValidator: no element with id "${formId}"`);
+        return null;
+      }
+      return new Validator(this.form, {
+        ...this.defaults,
+        useTitle: useTitle !== false && this.defaults.useTitle !== false,
+        alert: (message) => api.printError(message),
+        ...rest,
+      });
+    },
+  };
+
+  global.deforayValidator = api;
+
+  // Old helpers that some pages call directly. Same signatures and results as before.
+  const empty = (s) => s == null || String(s).length === 0;
+  const helpers = {
+    isRequired: (s) => empty(s),
+    isEmail: (s, required) => (empty(s) ? !required : registry.get('email').validate(String(s))),
+    isNumeric: (s, required) => (empty(s) ? !required : registry.get('numeric').validate(String(s))),
+    isAlpha: (s, required) => (empty(s) ? !required : registry.get('alpha').validate(String(s))),
+    isAlphaNum: (s, required) => (empty(s) ? !required : registry.get('alphaNum').validate(String(s))),
+    minLength: (s, n) => !empty(s) && charCount(s) >= Number(n),
+    maxLength: (s, n) => !empty(s) && charCount(s) <= Number(n),
+    exactLength: (s, n) => !empty(s) && charCount(s) === Number(n),
+    confirmPassword: (name) => {
+      const els = doc.getElementsByName(name);
+      return els.length < 2 || els[0].value === els[1].value;
+    },
+    isRequiredCheckBox: (name) => Array.from(doc.getElementsByName(name)).some((x) => x.checked),
+    hasClassName: (el, cls) => !!(el && el.classList)
+      && Array.from(el.classList).some((c) => c.toUpperCase() === String(cls).toUpperCase()),
+  };
+  for (const [name, fn] of Object.entries(helpers)) {
+    if (typeof global[name] === 'undefined') global[name] = fn;
+  }
+  return api;
+}

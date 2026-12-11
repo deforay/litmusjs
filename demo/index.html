@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>@deforay/litmus demo</title>
+  <style>
+    :root { color-scheme: light; --ink: #101828; --muted: #475467; --line: #d0d5dd; --card: #fff; --bg: #f5f6f8; --accent: #1f5eff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+    header { padding: 40px 24px 8px; max-width: 1080px; margin: auto; }
+    h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -0.01em; }
+    header p { margin: 0; color: var(--muted); }
+    main { max-width: 1080px; margin: auto; padding: 16px 24px 64px; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); }
+    section { background: var(--card); border: 1px solid #eaecf0; border-radius: 12px; padding: 22px; }
+    section h2 { margin: 0 0 2px; font-size: 16px; }
+    section > p { margin: 0 0 16px; color: var(--muted); font-size: 13.5px; }
+    code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f2f4f7; padding: 1px 5px; border-radius: 4px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-weight: 500; font-size: 13.5px; margin-bottom: 5px; }
+    .opt { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; margin: 0 14px 0 0; }
+    input:not([type=checkbox]):not([type=radio]), select, textarea {
+      width: 100%; padding: 9px 11px; font: inherit; color: inherit; background: #fff;
+      border: 1px solid var(--line); border-radius: 8px; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(31 94 255 / .15); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+    button.ghost { background: #fff; color: var(--ink); border-color: var(--line); font-weight: 500; }
+    .actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+    .status { font-size: 13px; color: #067647; }
+    .wide { grid-column: 1 / -1; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 16px; font-size: 13px; }
+    .controls label { display: inline-flex; gap: 6px; align-items: center; margin: 0; font-weight: 500; }
+    .controls input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
+    .controls input[type=range] { width: 90px; padding: 0; }
+    .theme-box { border-radius: 10px; padding: 18px; transition: background .2s; }
+    .theme-box.lt-theme-dark { background: #0c111d; color: #f5f5f6; }
+    .theme-box.lt-theme-dark input { background: #161b26; border-color: #333741; color: #f5f5f6; }
+    pre { margin: 12px 0 0; padding: 12px; background: #0c111d; color: #d0d5dd; border-radius: 8px; font: 12px/1.55 ui-monospace, Menlo, monospace; overflow-x: auto; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>@deforay/litmus</h1>
+  <p>Validation rules declared in your markup. No dependencies, styled with CSS variables, and backward compatible with <code>deforayValidation.js</code>.</p>
+</header>
+
+<main>
+  <section>
+    <h2>Inline messages</h2>
+    <p>The default. Rules come from <code>data-validate</code>, native attributes or the old classes. Try <code>admin</code> as the username: it is checked by an async rule.</p>
+    <form id="signup">
+      <div class="row">
+        <div class="field">
+          <label for="su-name">Full name</label>
+          <input id="su-name" name="name" data-validate="required|alpha|minLength:3">
+        </div>
+        <div class="field">
+          <label for="su-user">Username</label>
+          <input id="su-user" name="username" data-validate="required|alphaNum|available">
+        </div>
+      </div>
+      <div class="field">
+        <label for="su-email">Email</label>
+        <input id="su-email" name="email" type="email" required>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="su-pw">Password</label>
+          <input id="su-pw" name="password" type="password" data-validate="required|minLength:8">
+        </div>
+        <div class="field">
+          <label for="su-pw2">Confirm password</label>
+          <input id="su-pw2" name="password2" type="password" data-validate="required|match:#su-pw">
+        </div>
+      </div>
+      <div class="field">
+        <label>Tests offered</label>
+        <label class="opt"><input type="checkbox" name="tests" value="vl" data-validate="required" data-msg="Pick at least one test."> Viral load</label>
+        <label class="opt"><input type="checkbox" name="tests" value="eid"> EID</label>
+        <label class="opt"><input type="checkbox" name="tests" value="covid"> COVID-19</label>
+      </div>
+      <div class="actions"><button>Create account</button><span class="status" id="signup-status"></span></div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Error summary</h2>
+    <p><code>display: ['summary', 'inline']</code> puts a list of linked errors at the top, as well as messages under the fields.</p>
+    <form id="sample">
+      <div class="field">
+        <label for="sm-code">Sample code</label>
+        <input id="sm-code" name="code" data-validate="required|exactLength:10" placeholder="10 characters">
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="sm-age">Age (years)</label>
+          <input id="sm-age" name="age" data-validate="required|integer|between:0,120">
+        </div>
+        <div class="field">
+          <label for="sm-sex">Sex</label>
+          <select id="sm-sex" name="sex" required><option value="">Choose…</option><option>Female</option><option>Male</option></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="sm-phone">Phone</label>
+        <input id="sm-phone" name="phone" data-validate="phone" placeholder="Optional">
+      </div>
+      <div class="actions"><button>Save sample</button><button type="button" class="ghost" id="sample-server">Show a server error</button></div>
+    </form>
+  </section>
+
+  <section class="wide">
+    <h2>Theming</h2>
+    <p>Every colour and size is a CSS variable. These controls only set variables on the box below.</p>
+    <div class="controls">
+      <label>Error <input type="color" id="c-error" value="#c4320a"></label>
+      <label>Field background <input type="color" id="c-bg" value="#fffbfa"></label>
+      <label>Message size <input type="range" id="c-size" min="11" max="16" value="13"></label>
+      <label><input type="radio" name="variant" value="" checked> Default</label>
+      <label><input type="radio" name="variant" value="lt-theme-dark"> .lt-theme-dark</label>
+      <label><input type="radio" name="variant" value="lt-theme-legacy"> .lt-theme-legacy</label>
+    </div>
+    <div class="theme-box" id="theme-box">
+      <form id="themed">
+        <div class="row">
+          <div class="field"><label for="th-a">Facility name</label><input id="th-a" name="a" class="isRequired"></div>
+          <div class="field"><label for="th-b">Contact email</label><input id="th-b" name="b" class="isEmail" value="not-an-email"></div>
+        </div>
+      </form>
+    </div>
+    <pre id="theme-css"></pre>
+  </section>
+
+  <section class="wide">
+    <h2>Old pages, unchanged</h2>
+    <p>The legacy build still provides <code>deforayValidator.init()</code>, returns true or false, and reads the old classes and <code>title</code> messages. One line switches all old forms from <code>alert()</code> to inline messages.</p>
+    <div class="controls">
+      <label><input type="radio" name="legacy-display" value="alert" checked> alert (as before)</label>
+      <label><input type="radio" name="legacy-display" value="inline"> inline</label>
+      <label><input type="radio" name="legacy-display" value="summary"> summary</label>
+    </div>
+    <form id="userForm" name="userForm" method="post" onsubmit="return false">
+      <div class="row">
+        <div class="field"><label for="lg-user">User name</label><input type="text" id="lg-user" name="userName" class="form-control isRequired" title="Please enter user name"></div>
+        <div class="field"><label for="lg-email">Email</label><input type="text" id="lg-email" name="email" class="form-control isRequired isEmail" title="Please enter a valid email"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="lg-pw">Password</label><input type="password" id="lg-pw" name="password" class="form-control isRequired" title="Please enter password"></div>
+        <div class="field"><label for="lg-pw2">Confirm password</label><input type="password" id="lg-pw2" name="password" class="form-control confirmPassword" title="Passwords do not match"></div>
+      </div>
+      <div class="actions"><button type="button" onclick="validateNow()">Save user</button><span class="status" id="legacy-status"></span></div>
+    </form>
+    <pre>function validateNow() {
+    flag = deforayValidator.init({ formId: 'userForm' });
+    if (flag) { document.getElementById('userForm').submit(); }
+}</pre>
+  </section>
+</main>
+
+<script src="../dist/litmus.legacy.js"></script>
+<script>
+  const { Validator, addRule } = Litmus;
+
+  // An async rule, as you would write it for a uniqueness check on the server.
+  addRule('available', (value) => new Promise((resolve) => {
+    setTimeout(() => resolve(value.toLowerCase() === 'admin' ? 'That username is taken.' : true), 400);
+  }));
+
+  new Validator('#signup', {
+    onValid: () => { document.getElementById('signup-status').textContent = 'Valid: this is where the form would submit.'; },
+  });
+
+  const sample = new Validator('#sample', { display: ['summary', 'inline'], onValid: () => alert('Valid!') });
+  document.getElementById('sample-server').onclick = () =>
+    sample.showErrors({ code: 'This sample code is already registered.' });
+
+  // Theming
+  const box = document.getElementById('theme-box');
+  const themed = new Validator('#themed', { focusInvalid: false });
+  themed.validate();
+  const cssOut = document.getElementById('theme-css');
+  function applyTheme() {
+    const variant = document.querySelector('[name=variant]:checked').value;
+    box.className = `theme-box ${variant}`;
+    box.style.cssText = '';
+    const lines = [];
+    if (!variant) {
+      const set = (k, v) => { box.style.setProperty(k, v); lines.push(`  ${k}: ${v};`); };
+      set('--lt-error', document.getElementById('c-error').value);
+      set('--lt-error-bg', document.getElementById('c-bg').value);
+      set('--lt-error-ring', `color-mix(in srgb, ${document.getElementById('c-error').value} 20%, transparent)`);
+      set('--lt-message-size', `${document.getElementById('c-size').value}px`);
+      cssOut.textContent = `#myForm {\n${lines.join('\n')}\n}`;
+    } else {
+      cssOut.textContent = `<div class="${variant}"> … </div>`;
+    }
+  }
+  document.querySelectorAll('.controls input').forEach((i) => i.addEventListener('input', applyTheme));
+  applyTheme();
+
+  // Legacy
+  document.querySelectorAll('[name=legacy-display]').forEach((r) => r.addEventListener('change', () => {
+    deforayValidator.defaults.display = r.value;
+    Litmus.Validator.get('#userForm')?.reset();
+  }));
+  function validateNow() {
+    const flag = deforayValidator.init({ formId: 'userForm' });
+    document.getElementById('legacy-status').textContent = flag ? 'Valid: the old page would submit now.' : '';
+  }
+</script>
+</body>
+</html>

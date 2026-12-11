@@ -1,0 +1,28 @@
+{
+  "name": "@deforay/litmus",
+  "version": "1.0.0",
+  "description": "Declarative form validation with no dependencies: inline messages, themeable with CSS variables, and backward compatible with deforayValidation.js.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/litmus.js",
+  "module": "dist/litmus.esm.js",
+  "types": "types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/litmus.esm.js",
+      "default": "./dist/litmus.js"
+    },
+    "./legacy": "./dist/litmus.legacy.js",
+    "./style.css": "./dist/litmus.css"
+  },
+  "files": ["dist", "types", "README.md"],
+  "sideEffects": ["*.css", "./dist/litmus.legacy.js"],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
+  }
+}
