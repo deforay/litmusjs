@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const bundles = {
-  modern: readFileSync(new URL('../dist/litmus.js', import.meta.url), 'utf8'),
-  legacy: readFileSync(new URL('../dist/litmus.legacy.js', import.meta.url), 'utf8'),
+  modern: readFileSync(new URL(`../dist/litmus${process.env.LITMUS_MIN ? '.min' : ''}.js`, import.meta.url), 'utf8'),
+  legacy: readFileSync(new URL(`../dist/litmus.legacy${process.env.LITMUS_MIN ? '.min' : ''}.js`, import.meta.url), 'utf8'),
 };
 
 /** A fresh page with the built bundle loaded. Returns the window; alerts are recorded in window.alerts. */

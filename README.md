@@ -8,9 +8,51 @@ Form validation declared in your markup. It has no dependencies, styles with CSS
 - Accessible: sets `aria-invalid` and `aria-describedby`, moves focus to the first error, respects reduced motion
 - Highlights the visible widget for select2, chosen and tom-select
 - Presets for Bootstrap 3, 4 and 5
-- About 13 KB gzipped before minification
+- About 8.5 KB minified and gzipped
 
 Try it: [live demo](https://deforay.github.io/litmusjs/demo/). The same page is at `demo/index.html`.
+
+## Install
+
+### Production apps: copy the file
+
+For apps that run on intranets or unreliable connections, copy the file into the project and serve it yourself. Validation then works offline, and the version changes only when you choose.
+
+```sh
+curl -L -o public/assets/js/litmus.legacy.min.js \
+  https://github.com/deforay/litmusjs/raw/v1.0.0/dist/litmus.legacy.min.js
+```
+
+```html
+<script src="/assets/js/litmus.legacy.min.js"></script>
+```
+
+To upgrade, download the new tag, read its release notes, and test the project's main forms.
+
+### Demos, prototypes and other sites: jsDelivr
+
+```html
+<!-- New API: window.Litmus -->
+<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.0.0/dist/litmus.min.js"
+        integrity="sha384-iJqdVyWAVyUIbci1JyDgdpU0FoYe/PisLn0wxE872ncfaEIJhe5uJkAwfETywM5S"
+        crossorigin="anonymous"></script>
+
+<!-- New API plus deforayValidator.init() and the old helpers -->
+<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.0.0/dist/litmus.legacy.min.js"
+        integrity="sha384-mrtTmUMnZuBjHA7UgyHPECWtidaCBjvsBp9BK7fp+MmN3znUnMWR1r1WQPcGR7yO"
+        crossorigin="anonymous"></script>
+```
+
+```js
+// ES module
+import { Validator } from 'https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.0.0/dist/litmus.esm.min.js';
+```
+
+Always pin an exact version. A tagged URL never changes, which is what lets the `integrity` hash work. Each release lists its hashes; to compute one yourself:
+
+```sh
+openssl dgst -sha384 -binary dist/litmus.min.js | openssl base64 -A
+```
 
 ## Files
 
@@ -21,7 +63,7 @@ Try it: [live demo](https://deforay.github.io/litmusjs/demo/). The same page is 
 | `dist/litmus.esm.js` | Bundlers and `<script type="module">` |
 | `dist/litmus.css` | The theme, only if you turn off `injectStyles` |
 
-The theme is injected automatically, so one `<script>` tag is all you need.
+Each script also has a `.min.js` copy. The theme is injected automatically, so one `<script>` tag is all you need.
 
 ## Quick start
 

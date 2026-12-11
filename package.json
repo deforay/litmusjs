@@ -43,9 +43,10 @@
   ],
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node --test test/*.test.mjs"
+    "test": "node build.mjs && node --test test/*.test.mjs && LITMUS_MIN=1 node --test test/legacy.test.mjs test/validator.test.mjs"
   },
   "devDependencies": {
-    "jsdom": "^25.0.1"
+    "jsdom": "^25.0.1",
+    "terser": "^5.51.4"
   }
 }

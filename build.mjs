@@ -3,7 +3,9 @@
 //   dist/litmus.js         <script> build: window.Litmus
 //   dist/litmus.legacy.js  <script> build plus window.deforayValidator and the old helpers
 //   dist/litmus.css        the theme, for pages that set injectStyles: false
+//   *.min.js               minified copies of the three scripts
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { minify } from 'terser';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const css = readFileSync('src/litmus.css', 'utf8');
@@ -35,4 +37,12 @@ writeFileSync('dist/litmus.esm.js', source);
 writeFileSync('dist/litmus.js', script(''));
 writeFileSync('dist/litmus.legacy.js', script('installLegacy(global);'));
 writeFileSync('dist/litmus.css', css);
+
+for (const name of ['litmus.esm', 'litmus', 'litmus.legacy']) {
+  const { code } = await minify(readFileSync(`dist/${name}.js`, 'utf8'), {
+    module: name.endsWith('esm'),
+    format: { comments: /^!/ },
+  });
+  writeFileSync(`dist/${name}.min.js`, `${code}\n`);
+}
 console.log(`Built v${version}: ${exported.length} exports -> dist/`);
