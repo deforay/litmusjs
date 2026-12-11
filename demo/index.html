@@ -90,8 +90,15 @@
   </section>
 
   <section>
-    <h2>Error summary</h2>
-    <p><code>display: ['summary', 'inline']</code> puts a list of linked errors at the top, as well as messages under the fields.</p>
+    <h2>Error summary and submit buttons</h2>
+    <p><code>display: ['summary', 'inline']</code> shows a list of linked errors as well as messages under the fields. Choose where the summary goes, and how the Save button behaves.</p>
+    <div class="controls">
+      <label><input type="radio" name="sum-pos" value="top" checked> top</label>
+      <label><input type="radio" name="sum-pos" value="bottom"> bottom</label>
+      <label><input type="radio" name="sum-pos" value="before"> before</label>
+      <label><input type="radio" name="sum-pos" value="after"> after</label>
+      <label><input type="checkbox" id="dwi"> disableWhileInvalid</label>
+    </div>
     <form id="sample">
       <div class="field">
         <label for="sm-code">Sample code</label>
@@ -256,7 +263,17 @@ new Litmus.Validator('#plugin-form', {
     onValid: () => { document.getElementById('signup-status').textContent = 'Valid: this is where the form would submit.'; },
   });
 
-  const sample = new Validator('#sample', { display: ['summary', 'inline'], onValid: () => alert('Valid!') });
+  const sample = new Validator('#sample', {
+    display: ['summary', 'inline'],
+    disableWhileSubmitting: 'Saving…',
+    // A pretend AJAX save. The button stays disabled until the promise settles.
+    onValid: () => new Promise((resolve) => setTimeout(resolve, 1500)),
+  });
+  document.querySelectorAll('[name=sum-pos]').forEach((r) => r.addEventListener('change', () => {
+    sample.configure({ summaryPosition: r.value });
+    if (sample.errors().length) sample.validate({ focus: false });
+  }));
+  document.getElementById('dwi').addEventListener('change', (e) => sample.configure({ disableWhileInvalid: e.target.checked }));
   document.getElementById('sample-server').onclick = () =>
     sample.showErrors({ code: 'This sample code is already registered.' });
 

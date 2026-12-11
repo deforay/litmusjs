@@ -391,6 +391,7 @@ export const defaults = {
     message: 'lt-message',
     summary: 'lt-summary',
     container: 'lt-has-error',
+    disabled: 'lt-disabled',
   },
   /** Selector for a wrapper that also gets classes.container, e.g. '.form-group' */
   container: null,
@@ -415,7 +416,23 @@ export const defaults = {
   messages: {},
   /** Rules for this form only: { name: fn | { validate, message, skipEmpty } } */
   rules: {},
+  /** Element or selector to put the summary in. Or mark a place in HTML: <div data-lt-summary></div> */
   summaryTarget: null,
+  /** Where the summary goes otherwise: 'top' | 'bottom' (inside the form) | 'before' | 'after' (outside it) */
+  summaryPosition: 'top',
+  /**
+   * Opt-in. Make the submit buttons look disabled while the form is invalid.
+   *   true:       aria-disabled; the button can still be clicked, and a click shows the errors
+   *   'disabled': a real disabled button
+   */
+  disableWhileInvalid: false,
+  /**
+   * Opt-in. Disable the submit buttons while async checks run and after a valid submit,
+   * so a double click cannot send the form twice. A string also replaces the label: 'Saving…'.
+   */
+  disableWhileSubmitting: false,
+  /** The buttons those two options manage. Default: the form's submit buttons and any [data-lt-submit]. */
+  submitButtons: null,
   summaryTitle: 'Please fix the following:',
   alert: (message) => globalThis.alert(message),
   injectStyles: true,
@@ -482,9 +499,12 @@ export class Validator {
     this._submitted = false;
     this._bypass = false;
     this._off = [];
+    this._locks = new Set();
+    this._buttonState = new Map();
     this.configure(options);
     instances.set(root, this);
     this._bind();
+    this._refreshValidity();
   }
 
   /** The Validator already attached to a form, or null. */
@@ -513,10 +533,14 @@ export class Validator {
     };
     if (this.options.injectStyles) injectStyles(this.doc, this.options.nonce);
     if (this.options.handleSubmit && this.root.tagName === 'FORM') this.root.noValidate = true;
+    if (this._locks) this._refreshValidity();
     return this;
   }
 
-  /** Options written on the form: data-lt-display, data-lt-highlight, data-lt-live, data-lt-preset. */
+  /**
+   * Options written on the form: data-lt-display, data-lt-highlight, data-lt-live, data-lt-preset,
+   * data-lt-summary-position, data-lt-disable-while-invalid, data-lt-disable-while-submitting.
+   */
   _htmlOptions() {
     const out = {};
     const attr = (name) => this.root.getAttribute(`data-lt-${name}`);
@@ -528,6 +552,15 @@ export class Validator {
     if (attr('highlight') !== null) out.highlight = bool(attr('highlight'));
     if (attr('live') !== null) out.live = bool(attr('live'));
     if (attr('preset')) out.preset = attr('preset');
+    if (attr('summary-position')) out.summaryPosition = attr('summary-position');
+    if (attr('disable-while-invalid') !== null) {
+      const v = attr('disable-while-invalid');
+      out.disableWhileInvalid = v === 'disabled' ? 'disabled' : bool(v);
+    }
+    if (attr('disable-while-submitting') !== null) {
+      const v = attr('disable-while-submitting');
+      out.disableWhileSubmitting = v === '' || v === 'true' ? true : (bool(v) && v);
+    }
     return out;
   }
 
@@ -646,6 +679,8 @@ export class Validator {
   /** Removes the errors and every listener. */
   destroy() {
     this.reset();
+    this._locks.clear();
+    this._updateButtons();
     this._summary?.remove();
     this._off.forEach((off) => off());
     this._off = [];
@@ -772,14 +807,14 @@ export class Validator {
       .replace(/\{label\}/g, fieldLabel(el) || 'This field');
   }
 
-  _run(units, sync) {
+  _run(units, sync, quiet = false) {
     const checks = units.map((u) => this._check(u));
     const finish = (found) => makeResult(found
       .map((error, i) => error && { element: units[i].el, name: units[i].el.name || units[i].el.id, ...error })
       .filter(Boolean));
     if (!checks.some(isThenable)) return finish(checks);
     if (sync) {
-      warnOnce('sync-async', 'An async rule was skipped by validateSync(); use validate() instead.');
+      if (!quiet) warnOnce('sync-async', 'An async rule was skipped by validateSync(); use validate() instead.');
       return finish(checks.map((c) => (isThenable(c) ? null : c)));
     }
     return Promise.all(checks).then(finish);
@@ -834,6 +869,11 @@ export class Validator {
   }
 
   _finish(result, opts) {
+    if (this.options.disableWhileInvalid) {
+      if (result.valid && !this._errors.size) this._locks.delete('invalid');
+      else this._locks.add('invalid');
+      this._updateButtons();
+    }
     const display = this._display();
     this._report(opts.reason || 'validate');
     if (result.first && display.has('alert') && opts.alert !== false) this.options.alert(result.first.message);
@@ -974,14 +1014,12 @@ export class Validator {
     }
     let box = this._summary;
     if (!box) {
-      const target = this.options.summaryTarget && resolveElement(this.options.summaryTarget, this.doc);
       box = this.doc.createElement('div');
       box.setAttribute('role', 'alert');
       box.tabIndex = -1;
-      if (target) target.appendChild(box);
-      else this.root.prepend(box);
       this._summary = box;
     }
+    this._placeSummary(box);
     box.className = '';
     addClasses(box, this.options.classes.summary);
     box.hidden = false;
@@ -1007,6 +1045,133 @@ export class Validator {
       list.appendChild(li);
     }
     box.appendChild(list);
+  }
+
+  /** summaryTarget, else a [data-lt-summary] placeholder, else summaryPosition. */
+  _placeSummary(box) {
+    const target = (this.options.summaryTarget && resolveElement(this.options.summaryTarget, this.doc))
+      || this._summarySlot();
+    if (target) {
+      if (box.parentNode !== target) target.appendChild(box);
+      return;
+    }
+    const { root } = this;
+    switch (this.options.summaryPosition) {
+      case 'bottom': if (root.lastElementChild !== box) root.append(box); break;
+      case 'before': if (root.previousElementSibling !== box) root.before(box); break;
+      case 'after': if (root.nextElementSibling !== box) root.after(box); break;
+      default: if (root.firstElementChild !== box) root.prepend(box);
+    }
+  }
+
+  /** <div data-lt-summary> inside the form, or <div data-lt-summary="formId"> anywhere. */
+  _summarySlot() {
+    const id = this.root.id;
+    return Array.from(this.doc.querySelectorAll('[data-lt-summary]')).find((n) => {
+      const v = n.getAttribute('data-lt-summary').replace(/^#/, '');
+      return v ? v === id : this.root.contains(n);
+    }) || null;
+  }
+
+  /* ---------------- submit buttons ---------------- */
+
+  _buttons() {
+    const sel = this.options.submitButtons;
+    if (sel) {
+      if (typeof sel === 'string') return Array.from(this.doc.querySelectorAll(sel));
+      return sel.length !== undefined ? Array.from(sel) : [sel];
+    }
+    const submit = 'button:not([type]), button[type="submit"], input[type="submit"], input[type="image"]';
+    const list = Array.from(this.root.querySelectorAll(`${submit}, [data-lt-submit]`));
+    const id = this.root.id;
+    if (id) {
+      for (const b of this.doc.querySelectorAll('[form], [data-lt-submit]')) {
+        if (list.includes(b)) continue;
+        if ((b.getAttribute('form') === id && b.matches(submit))
+          || (b.getAttribute('data-lt-submit') || '').replace(/^#/, '') === id) list.push(b);
+      }
+    }
+    return list;
+  }
+
+  /** Checks silently (sync rules only) and updates the 'invalid' lock on the buttons. */
+  _refreshValidity() {
+    if (!this.options.disableWhileInvalid) {
+      if (this._locks.delete('invalid')) this._updateButtons();
+      return;
+    }
+    const result = this._run(this._units(), true, true);
+    if (result.valid) this._locks.delete('invalid');
+    else this._locks.add('invalid');
+    this._updateButtons();
+  }
+
+  _scheduleValidity() {
+    if (!this.options.disableWhileInvalid || this._validityTimer) return;
+    this._validityTimer = setTimeout(() => {
+      this._validityTimer = null;
+      this._refreshValidity();
+    }, 60);
+  }
+
+  _lockSubmitting() {
+    if (!this.options.disableWhileSubmitting) return;
+    this._locks.add('submitting');
+    // Wait a tick: a disabled submitter would drop its name/value from the data being sent.
+    setTimeout(() => this._updateButtons(), 0);
+  }
+
+  /** Re-enables the submit buttons after a submit, e.g. when an AJAX save fails. */
+  enableSubmit() {
+    if (this._locks.delete('submitting')) this._updateButtons();
+  }
+
+  _updateButtons() {
+    const submitting = this._locks.has('submitting');
+    const invalid = this._locks.has('invalid');
+    const hard = submitting || (invalid && this.options.disableWhileInvalid === 'disabled');
+    const label = submitting && typeof this.options.disableWhileSubmitting === 'string'
+      ? this.options.disableWhileSubmitting : null;
+    const { disabled: cls } = this.options.classes;
+    const current = this._buttons();
+    // Buttons no longer managed (removed, or the option turned off) get their own state back.
+    for (const [b, st] of this._buttonState) {
+      if (!current.includes(b) || (!submitting && !invalid)) this._restoreButton(b, st);
+    }
+    if (!submitting && !invalid) return;
+    for (const b of current) {
+      let st = this._buttonState.get(b);
+      if (!st) {
+        st = { disabled: b.disabled, ariaDisabled: b.getAttribute('aria-disabled'), label: null };
+        this._buttonState.set(b, st);
+      }
+      b.disabled = hard || st.disabled;
+      b.setAttribute('aria-disabled', 'true');
+      b.setAttribute('data-lt-disabled', submitting ? 'submitting' : 'invalid');
+      addClasses(b, cls);
+      if (label) {
+        if (st.label === null) st.label = b.tagName === 'INPUT' ? b.value : b.innerHTML;
+        if (b.tagName === 'INPUT') b.value = label;
+        else b.textContent = label;
+      } else if (st.label !== null) {
+        if (b.tagName === 'INPUT') b.value = st.label;
+        else b.innerHTML = st.label;
+        st.label = null;
+      }
+    }
+  }
+
+  _restoreButton(b, st) {
+    b.disabled = st.disabled;
+    if (st.ariaDisabled === null) b.removeAttribute('aria-disabled');
+    else b.setAttribute('aria-disabled', st.ariaDisabled);
+    b.removeAttribute('data-lt-disabled');
+    removeClasses(b, this.options.classes.disabled);
+    if (st.label !== null) {
+      if (b.tagName === 'INPUT') b.value = st.label;
+      else b.innerHTML = st.label;
+    }
+    this._buttonState.delete(b);
   }
 
   /** Errors on screen now, in document order. */
@@ -1045,7 +1210,15 @@ export class Validator {
     on('input', (e) => {
       this._touched.add(e.target);
       if (isActive(e.target)) this._live(e.target);
+      this._scheduleValidity();
     });
+    on('change', () => this._scheduleValidity());
+
+    // Back button: the page comes back from the cache with its buttons still disabled.
+    const view = this.doc.defaultView;
+    const onShow = (e) => { if (e.persisted) this.enableSubmit(); };
+    view.addEventListener('pageshow', onShow);
+    this._off.push(() => view.removeEventListener('pageshow', onShow));
     // Leaving a field by clicking a button inside the form: a message shown on blur would push
     // the button down between mousedown and mouseup, and the click would be lost.
     // Hold blur checks until the pointer is released and the click has fired.
@@ -1083,7 +1256,10 @@ export class Validator {
     if ($) {
       const ns = `change.litmus${this.id}`;
       $(this.root).on(ns, 'select, input', (e) => {
-        if (!e.originalEvent) this._live(e.target);
+        if (!e.originalEvent) {
+          this._live(e.target);
+          this._scheduleValidity();
+        }
       });
       this._off.push(() => $(this.root).off(ns));
     }
@@ -1108,15 +1284,26 @@ export class Validator {
           e.preventDefault();
           e.stopImmediatePropagation();
         }
+        this.enableSubmit();
         this.options.onInvalid?.(result, e);
         return;
       }
       if (this.options.onValid) {
         if (!deferred) e.preventDefault();
-        this.options.onValid(result, e);
+        this._lockSubmitting();
+        const out = this.options.onValid(result, e);
+        // An AJAX save that returns a Promise keeps the buttons disabled until it settles.
+        if (isThenable(out)) Promise.resolve(out).finally(() => this.enableSubmit());
+        else setTimeout(() => this.enableSubmit(), 0);
         return;
       }
-      if (deferred) this._resubmit(e.submitter);
+      if (deferred) {
+        // The buttons were disabled while checking; the submitter must be enabled to be sent.
+        this._locks.delete('submitting');
+        this._updateButtons();
+        this._resubmit(e.submitter);
+      }
+      this._lockSubmitting();
     };
 
     if (!isThenable(pending)) {
@@ -1126,6 +1313,10 @@ export class Validator {
     // An async rule is running: hold the submit, then send it again once it passes.
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (this.options.disableWhileSubmitting) {
+      this._locks.add('submitting');
+      this._updateButtons();
+    }
     pending.then((result) => decide(result, true));
   }
 
@@ -1257,7 +1448,15 @@ export function installLegacy(global = globalThis) {
     init(settings = {}) {
       const v = this._validator(settings);
       if (!v) return false;
-      return v.validateSync().valid;
+      const { valid } = v.validateSync();
+      // The page submits the form itself after init() returns true.
+      if (valid) v._lockSubmitting();
+      return valid;
+    },
+
+    /** Re-enables the last form's buttons after disableWhileSubmitting, e.g. when an AJAX save fails. */
+    enableSubmit() {
+      if (this.form) Validator.get(this.form)?.enableSubmit();
     },
 
     /** Validates and highlights, without the alert. Returns the first message, or ''. */
@@ -1284,8 +1483,10 @@ export function installLegacy(global = globalThis) {
       }
       // Settings written on the form itself (data-lt-display etc.) win over these defaults.
       const base = { ...this.defaults };
-      for (const key of ['display', 'highlight', 'live', 'preset']) {
-        if (this.form.hasAttribute(`data-lt-${key}`)) delete base[key];
+      const camel = (k) => k.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+      for (const key of ['display', 'highlight', 'live', 'preset', 'summary-position',
+        'disable-while-invalid', 'disable-while-submitting']) {
+        if (this.form.hasAttribute(`data-lt-${key}`)) delete base[camel(key)];
       }
       return new Validator(this.form, {
         ...base,
@@ -1298,6 +1499,16 @@ export function installLegacy(global = globalThis) {
 
   global.deforayValidator = api;
   legacyApi = api;
+
+  // Old forms only get a Validator on the first init() call. Forms that ask for
+  // disable-while-invalid need one from the start, so their buttons are right on load.
+  const attachMarked = () => {
+    for (const form of doc.querySelectorAll('[data-lt-disable-while-invalid][id]')) {
+      if (!Validator.get(form)) api._validator({ ...(api.settings || {}), formId: form.id });
+    }
+  };
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', attachMarked, { once: true });
+  else attachMarked();
 
   // Old helpers that some pages call directly. Same signatures and results as before.
   const empty = (s) => s == null || String(s).length === 0;

@@ -58,6 +58,7 @@ export interface Classes {
   message: string;
   summary: string;
   container: string;
+  disabled: string;
 }
 
 export interface Options {
@@ -84,6 +85,14 @@ export interface Options {
   rules: Record<string, RuleFn | RuleDefinition>;
   summaryTarget: string | Element | null;
   summaryTitle: string;
+  /** Where the summary goes when no summaryTarget or [data-lt-summary] element exists. Default 'top'. */
+  summaryPosition: 'top' | 'bottom' | 'before' | 'after';
+  /** Opt-in. true: aria-disabled while invalid, still clickable. 'disabled': the disabled attribute. */
+  disableWhileInvalid: boolean | 'disabled';
+  /** Opt-in. Disable buttons during async checks and after a valid submit. A string replaces the label. */
+  disableWhileSubmitting: boolean | string;
+  /** The buttons the two options above manage. Default: the form's submit buttons and [data-lt-submit]. */
+  submitButtons: string | Element | ArrayLike<Element> | null;
   alert: (message: string) => void;
   injectStyles: boolean;
   nonce: string | null;
@@ -107,6 +116,8 @@ export class Validator {
     errors: Record<string, string> | Array<{ name?: string; element?: string | Element; message: string }>,
     opts?: { focus?: boolean; alert?: boolean },
   ): Result;
+  /** Enables the buttons again after disableWhileSubmitting. */
+  enableSubmit(): void;
   reset(): void;
   destroy(): void;
 }
@@ -161,6 +172,7 @@ export interface LegacyApi {
   init(settings: { formId: string; useTitle?: boolean } & Partial<Options>): boolean;
   validate(): string;
   printError(error: string): false;
+  enableSubmit(): void;
 }
 
 declare global {

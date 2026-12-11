@@ -131,3 +131,10 @@
   --lt-error-bg: #ffff99;
   --lt-error-ring: rgb(207 51 57 / 0.2);
 }
+
+/* Submit buttons, with disableWhileInvalid / disableWhileSubmitting */
+:is(button, input, a).lt-disabled {
+  opacity: var(--lt-disabled-opacity, 0.55);
+  cursor: not-allowed;
+}
+:is(button, input, a)[data-lt-disabled="submitting"] { cursor: progress; }

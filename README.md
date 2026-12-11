@@ -314,7 +314,79 @@ Options can be written on the form, so pages need no extra JavaScript. Options p
 <form data-lt-display="summary inline" data-lt-highlight="false" data-lt-preset="bootstrap5" data-lt-live="false">
 ```
 
+| Attribute | Option |
+| --- | --- |
+| `data-lt-display` | `display`. Separate several values with spaces. |
+| `data-lt-highlight` | `highlight` |
+| `data-lt-live` | `live` |
+| `data-lt-preset` | `preset` |
+| `data-lt-summary-position` | `summaryPosition` |
+| `data-lt-disable-while-invalid` | `disableWhileInvalid`. Empty means `true`. |
+| `data-lt-disable-while-submitting` | `disableWhileSubmitting`. Empty means `true`. Any other text is the label. |
+
 This also works on old pages that use `deforayValidator.init()`. The attribute wins over the legacy `alert()` default, so you can switch one form at a time.
+
+### Summary placement
+
+Added in 1.3.0. Litmus puts the summary in the first of these locations that exists:
+
+| Order | Location | Example |
+| --- | --- | --- |
+| 1 | The element in the `summaryTarget` option | `summaryTarget: '#errors'` |
+| 2 | An element with `data-lt-summary` inside the form | `<div data-lt-summary></div>` |
+| 3 | An element with `data-lt-summary` set to the form's id, anywhere on the page | `<div data-lt-summary="userForm"></div>` |
+| 4 | The position in the `summaryPosition` option | `summaryPosition: 'bottom'` |
+
+`summaryPosition` takes these values:
+
+| Value | Location |
+| --- | --- |
+| `'top'` | The first child of the form. This is the default. |
+| `'bottom'` | The last child of the form. |
+| `'before'` | Directly before the form, outside it. |
+| `'after'` | Directly after the form, outside it. |
+
+```html
+<form id="userForm" data-lt-display="summary" data-lt-summary-position="bottom">
+```
+
+Changing `summaryPosition` with `v.configure()` moves a summary that is already on the page.
+
+### Submit buttons
+
+Added in 1.3.0. Litmus leaves submit buttons alone unless one of these options is on.
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| `disableWhileInvalid` | `boolean` or `'disabled'` | `true`: while the form is invalid, each button gets `aria-disabled="true"` and the `lt-disabled` class. The button stays clickable, and a click shows the errors. `'disabled'`: each button gets the `disabled` attribute instead. | `false` |
+| `disableWhileSubmitting` | `boolean` or `string` | Each button gets the `disabled` attribute while async rules run and after a valid submit. A string replaces the button label for that time, for example `'Saving…'`. | `false` |
+| `submitButtons` | `string`, `Element` or `Element[]` | The buttons that both options manage. | The form's submit buttons, buttons outside the form with `form="<form id>"`, and elements with `data-lt-submit` |
+
+```js
+new Litmus.Validator('#form', { disableWhileInvalid: true, disableWhileSubmitting: 'Saving…' });
+```
+
+```html
+<form id="form" data-lt-disable-while-invalid data-lt-disable-while-submitting="Saving…">
+```
+
+`disableWhileInvalid` checks the form silently after each change. It shows no message until the user submits or leaves a field. Async rules do not run in this silent check.
+
+`disableWhileSubmitting` enables the buttons again when any of these happens:
+
+- The submit turns out to be invalid.
+- An `onValid` function returns a promise, and the promise settles.
+- An `onValid` function returns anything other than a promise. The buttons enable on the next tick.
+- The browser restores the page from its back-forward cache.
+- Code calls `v.enableSubmit()`, or `deforayValidator.enableSubmit()` on old pages.
+
+Litmus sets the `disabled` attribute one tick after the submit event, so the browser still sends the clicked button's `name` and `value`. A button that was disabled before Litmus attached stays disabled. `v.destroy()` gives each button back its original state, including its label.
+
+Old pages often submit with `<button type="button" onclick="validateNow()">`. Litmus does not treat that as a submit button. Add `data-lt-submit` to it. On old pages, `deforayValidator.init()` disables the buttons when it returns `true`. A form with `data-lt-disable-while-invalid` gets its buttons set as soon as the page loads.
+
+```html
+<button type="button" data-lt-submit onclick="validateNow()">Save</button>
+```
 
 ### Restyling the inline messages
 
@@ -354,9 +426,13 @@ new Litmus.Validator('#form', {
   useTitle: false,
   messages: {},
   rules: {},                // rules for this form only
-  summaryTarget: null,      // element or selector for the summary; default: top of the form
+  summaryTarget: null,      // element or selector for the summary (see Summary placement)
+  summaryPosition: 'top',   // 'top' | 'bottom' | 'before' | 'after'
   summaryTitle: 'Please fix the following:',
-  classes: { invalid: 'lt-invalid', valid: 'lt-valid', message: 'lt-message', summary: 'lt-summary', container: 'lt-has-error' },
+  disableWhileInvalid: false,     // true | 'disabled' (see Submit buttons)
+  disableWhileSubmitting: false,  // true | a label such as 'Saving…'
+  submitButtons: null,            // default: the form's submit buttons and [data-lt-submit]
+  classes: { invalid: 'lt-invalid', valid: 'lt-valid', message: 'lt-message', summary: 'lt-summary', container: 'lt-has-error', disabled: 'lt-disabled' },
   injectStyles: true,
   nonce: null,              // CSP nonce for the injected <style>
 });
@@ -371,6 +447,7 @@ await v.validate();           // { valid, errors: [{ element, name, rule, messag
 v.validateSync();             // same, synchronously; async rules are skipped
 await v.isValid();            // true or false, shows nothing
 v.errors();                   // the errors currently shown
+v.enableSubmit();             // enable the buttons after disableWhileSubmitting, e.g. when a save fails
 await v.validateField('email');
 v.showErrors({ email: 'This email is already registered.' }); // errors from the server
 v.reset();
@@ -417,6 +494,7 @@ Everything is a CSS variable, so a theme is a few lines and needs no selectors. 
 | `--lt-icon` | SVG mask for the message icon |
 | `--lt-summary-bg`, `--lt-summary-border`, `--lt-summary-text`, `--lt-summary-radius` | summary box |
 | `--lt-speed` | `160ms` |
+| `--lt-disabled-opacity` | `0.55`: buttons disabled by `disableWhileInvalid` or `disableWhileSubmitting` |
 
 Two variants are included. Add the class to any ancestor:
 
