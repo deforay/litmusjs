@@ -2,13 +2,14 @@
 
 Form validation declared in your markup. It has no dependencies, styles with CSS variables, and is backward compatible with the `deforayValidation.js` copied across Deforay projects.
 
-- Errors appear next to each field, in a summary at the top, or in an `alert()`, as you choose
+- Errors appear next to each field, in a summary, in the browser's own bubble, in an `alert()`, or in your own UI; or nowhere, with only a red border
 - Shows every error at once, and re-checks fields as the user fixes them
 - Rules can be async, for example a uniqueness check on the server
+- Extend it without editing it: one `Litmus.use()` call adds a project's rules, class names, input filters and translations
 - Accessible: sets `aria-invalid` and `aria-describedby`, moves focus to the first error, respects reduced motion
 - Highlights the visible widget for select2, chosen and tom-select
-- Presets for Bootstrap 3, 4 and 5
-- About 8.5 KB minified and gzipped
+- Styled with CSS variables, with presets for Bootstrap 3, 4 and 5
+- About 10 KB minified and gzipped
 
 Try it: [live demo](https://deforay.github.io/litmusjs/demo/). The same page is at `demo/index.html`.
 
@@ -20,7 +21,7 @@ For apps that run on intranets or unreliable connections, copy the file into the
 
 ```sh
 curl -L -o public/assets/js/litmus.legacy.min.js \
-  https://github.com/deforay/litmusjs/raw/v1.1.0/dist/litmus.legacy.min.js
+  https://github.com/deforay/litmusjs/raw/v1.2.0/dist/litmus.legacy.min.js
 ```
 
 ```html
@@ -33,19 +34,19 @@ To upgrade, download the new tag, read its release notes, and test the project's
 
 ```html
 <!-- New API: window.Litmus -->
-<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.1.0/dist/litmus.min.js"
-        integrity="sha384-Ta1zl6y4THqrJox5McZlOCfU/+uAiqBhEio/y+2DL0s5UK2pDkzRpELywzm+EOZg"
+<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.0/dist/litmus.min.js"
+        integrity="sha384-KepoOIuHyA8nRLXQwWAW4w4aixdxg5FN3eA3/yrA4Q2T2NA1DkY/ajsyYFfK0Xxb"
         crossorigin="anonymous"></script>
 
 <!-- New API plus deforayValidator.init() and the old helpers -->
-<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.1.0/dist/litmus.legacy.min.js"
-        integrity="sha384-aR18J3RhUSdePqAPhGcCZfZK8o6/RvpGet6mKptteDgLYJd/TOFoXt0QTn247S6E"
+<script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.0/dist/litmus.legacy.min.js"
+        integrity="sha384-6YqBZorQGzdCF8N0tEYOEPAFO37zIbYiLvCDwkKbhUE7ogdJNvy2LaJUWBDHbpLR"
         crossorigin="anonymous"></script>
 ```
 
 ```js
 // ES module
-import { Validator } from 'https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.1.0/dist/litmus.esm.min.js';
+import { Validator } from 'https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.2.0/dist/litmus.esm.min.js';
 ```
 
 Always pin an exact version. A tagged URL never changes, which is what lets the `integrity` hash work. Each release lists its hashes; to compute one yourself:

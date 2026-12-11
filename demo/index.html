@@ -137,6 +137,35 @@
   </section>
 
   <section class="wide">
+    <h2>Extend it without editing it</h2>
+    <p>A project adds its own rules, class names, input filters and messages in one <code>Litmus.use()</code> call, in its own file. The core file stays the same in every project. This panel runs the plugin shown below. Try typing letters into the sample code, or pasting <code>PIN: 560-001</code>.</p>
+    <form id="plugin-form">
+      <div class="row">
+        <div class="field">
+          <label for="pl-code">Sample code <small>(old-style class)</small></label>
+          <input id="pl-code" name="sampleCode" class="isRequired isSampleCode" placeholder="ABC1234567">
+        </div>
+        <div class="field">
+          <label for="pl-pin">PIN code</label>
+          <input id="pl-pin" name="pin" data-validate="required|pincode" data-filter="pincode" placeholder="6 digits">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="pl-phone">Mobile <small>(built-in phone filter)</small></label>
+          <input id="pl-phone" name="phone" data-validate="phone" data-filter="phone" placeholder="+91 98765 43210">
+        </div>
+        <div class="field">
+          <label for="pl-boxes">Boxes <small>(a rule for this form only)</small></label>
+          <input id="pl-boxes" name="boxes" data-validate="required|boxCount" data-filter="digits" placeholder="1 to 50">
+        </div>
+      </div>
+      <div class="actions"><button>Save</button></div>
+    </form>
+    <pre id="plugin-code"></pre>
+  </section>
+
+  <section class="wide">
     <h2>Theming</h2>
     <p>Every colour and size is a CSS variable. These controls only set variables on the box below.</p>
     <div class="controls">
@@ -187,6 +216,34 @@
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script src="../dist/litmus.legacy.js"></script>
+<script id="demo-plugin">
+Litmus.use({
+  name: 'demo',
+  rules: {
+    sampleCode: {
+      validate: (value) => /^[A-Z]{3}\d{7}$/.test(value),
+      message: 'Sample codes are 3 letters and 7 digits, like ABC1234567.',
+    },
+    pincode: {
+      validate: (value) => /^[1-9]\d{5}$/.test(value),
+      message: 'Please enter a 6-digit PIN code.',
+    },
+  },
+  classes: { isSampleCode: 'sampleCode' },
+  filters: {
+    sampleCode: /^[A-Z]{0,3}\d{0,7}$/,
+    pincode: /^\d{0,6}$/,
+  },
+  filterClasses: { isSampleCode: 'sampleCode' },
+});
+
+new Litmus.Validator('#plugin-form', {
+  rules: {
+    boxCount: (value) => (Number(value) >= 1 && Number(value) <= 50) || 'A shipment holds 1 to 50 boxes.',
+  },
+  onValid: () => alert('Valid!'),
+});
+</script>
 <script>
   const { Validator, addRule } = Litmus;
 
@@ -266,6 +323,8 @@
   };
   document.querySelectorAll('[name=mode]').forEach((r) => r.addEventListener('change', setMode));
   setMode();
+
+  document.getElementById('plugin-code').textContent = document.getElementById('demo-plugin').textContent.trim();
 </script>
 </body>
 </html>
