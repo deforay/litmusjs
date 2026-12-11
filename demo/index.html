@@ -38,6 +38,10 @@
     .theme-box.lt-theme-dark { background: #0c111d; color: #f5f5f6; }
     .theme-box.lt-theme-dark input { background: #161b26; border-color: #333741; color: #f5f5f6; }
     pre { margin: 12px 0 0; padding: 12px; background: #0c111d; color: #d0d5dd; border-radius: 8px; font: 12px/1.55 ui-monospace, Menlo, monospace; overflow-x: auto; }
+    .toast { position: fixed; right: 20px; bottom: 20px; max-width: 320px; padding: 12px 14px; border-radius: 10px; background: #101828; color: #fff; font-size: 13.5px; box-shadow: 0 8px 24px rgb(16 24 40 / .25); transition: opacity .2s, transform .2s; }
+    .toast[hidden] { display: block; opacity: 0; transform: translateY(8px); pointer-events: none; }
+    .toast b { display: block; margin-bottom: 4px; }
+    .toast ul { margin: 0; padding-left: 18px; }
   </style>
 </head>
 <body>
@@ -112,6 +116,27 @@
   </section>
 
   <section class="wide">
+    <h2>Showing errors your way</h2>
+    <p>Checking and showing are separate. Pick a mode and press Save: the same form, the same rules, shown differently. The submit is blocked in every mode.</p>
+    <div class="controls" id="modes">
+      <label><input type="radio" name="mode" value="inline" checked> Inline</label>
+      <label><input type="radio" name="mode" value="summary"> Summary only</label>
+      <label><input type="radio" name="mode" value="native"> Browser bubble</label>
+      <label><input type="radio" name="mode" value="toast"> Your own UI (toast)</label>
+      <label><input type="radio" name="mode" value="border"> Border only</label>
+      <label><input type="radio" name="mode" value="text"> Text, no border</label>
+    </div>
+    <form id="modes-form">
+      <div class="row">
+        <div class="field"><label for="md-a">Facility code</label><input id="md-a" name="facility" data-validate="required|exactLength:6" placeholder="6 characters"></div>
+        <div class="field"><label for="md-b">Contact email</label><input id="md-b" name="contact" data-validate="required|email"></div>
+      </div>
+      <div class="actions"><button>Save</button></div>
+    </form>
+    <pre id="mode-code"></pre>
+  </section>
+
+  <section class="wide">
     <h2>Theming</h2>
     <p>Every colour and size is a CSS variable. These controls only set variables on the box below.</p>
     <div class="controls">
@@ -158,6 +183,8 @@
 }</pre>
   </section>
 </main>
+
+<div class="toast" id="toast" hidden role="status"></div>
 
 <script src="../dist/litmus.legacy.js"></script>
 <script>
@@ -209,6 +236,36 @@
     const flag = deforayValidator.init({ formId: 'userForm' });
     document.getElementById('legacy-status').textContent = flag ? 'Valid: the old page would submit now.' : '';
   }
+  // Display modes
+  const toast = document.getElementById('toast');
+  const showToast = (errors) => {
+    toast.hidden = !errors.length;
+    if (!errors.length) return;
+    toast.innerHTML = '';
+    const b = document.createElement('b');
+    b.textContent = `${errors.length} field${errors.length > 1 ? 's' : ''} need attention`;
+    const ul = document.createElement('ul');
+    for (const e of errors) { const li = document.createElement('li'); li.textContent = e.message; ul.append(li); }
+    toast.append(b, ul);
+  };
+  const modes = {
+    inline: [{ display: 'inline', highlight: true }, "{ display: 'inline' }  // the default"],
+    summary: [{ display: 'summary', highlight: true }, "{ display: 'summary' }"],
+    native: [{ display: 'native', highlight: false }, "{ display: 'native', highlight: false }"],
+    toast: [{ display: showToast, highlight: true }, "{ display: (errors) => showToast(errors) }"],
+    border: [{ display: 'none', highlight: true }, "{ display: 'none' }"],
+    text: [{ display: 'inline', highlight: false }, "{ highlight: false }"],
+  };
+  const modeForm = new Validator('#modes-form', { onValid: () => alert('Valid!') });
+  const setMode = () => {
+    const [opts, code] = modes[document.querySelector('[name=mode]:checked').value];
+    modeForm.reset();
+    toast.hidden = true;
+    modeForm.configure(opts);
+    document.getElementById('mode-code').textContent = `new Litmus.Validator('#form', ${code});`;
+  };
+  document.querySelectorAll('[name=mode]').forEach((r) => r.addEventListener('change', setMode));
+  setMode();
 </script>
 </body>
 </html>

@@ -35,7 +35,22 @@ export interface Result {
   first: FieldError | null;
 }
 
-export type Display = 'inline' | 'summary' | 'alert' | 'none';
+export interface ReportContext {
+  /** What caused the change */
+  reason: 'validate' | 'live' | 'field' | 'server' | 'reset';
+  validator: Validator;
+}
+
+/** Receives every error currently shown, after each change. */
+export type DisplayFunction = (errors: FieldError[], ctx: ReportContext) => void;
+
+/** For per-field UIs such as tooltips. message is null when the field is fixed. */
+export interface DisplayReporter {
+  field?(element: Element, message: string | null, ctx: { validator: Validator }): void;
+  list?: DisplayFunction;
+}
+
+export type Display = 'inline' | 'summary' | 'alert' | 'native' | 'none' | DisplayFunction | DisplayReporter;
 
 export interface Classes {
   invalid: string;
@@ -47,6 +62,8 @@ export interface Classes {
 
 export interface Options {
   display: Display | Display[];
+  /** Add classes.invalid / classes.valid to the fields (the red border). Default true. */
+  highlight: boolean;
   preset: 'bootstrap5' | 'bootstrap4' | 'bootstrap3' | (string & {}) | null;
   classes: Partial<Classes>;
   container: string | null;
@@ -81,6 +98,8 @@ export class Validator {
   validate(opts?: { focus?: boolean; alert?: boolean; render?: boolean }): Promise<Result>;
   validateSync(opts?: { focus?: boolean; alert?: boolean; render?: boolean }): Result;
   isValid(): Promise<boolean>;
+  /** The errors currently shown, in document order. */
+  errors(): FieldError[];
   validateField(target: string | Element): Promise<string | null>;
   showErrors(
     errors: Record<string, string> | Array<{ name?: string; element?: string | Element; message: string }>,

@@ -260,8 +260,16 @@ function legacyRules(cls) {
  * ------------------------------------------------------------------ */
 
 export const defaults = {
-  /** 'inline' | 'summary' | 'alert' | 'none', or an array such as ['inline', 'summary'] */
+  /**
+   * Where messages appear. Any of, or an array of:
+   *   'inline' | 'summary' | 'alert' | 'native' | 'none'
+   *   (errors, { reason, validator }) => void         called with all current errors after every change
+   *   { field(element, message, ctx), list(errors, ctx) }   field() is called per field; message is null when fixed
+   * Can also be set in HTML: <form data-lt-display="summary inline">
+   */
   display: 'inline',
+  /** Add classes.invalid / classes.valid to the fields themselves (the red border) */
+  highlight: true,
   /** A key of `presets`, e.g. 'bootstrap5' */
   preset: null,
   classes: {
@@ -376,10 +384,12 @@ export class Validator {
     user.classes = { ...this._userOptions.classes, ...options.classes };
     user.messages = { ...this._userOptions.messages, ...options.messages };
     this._userOptions = user;
-    const preset = presets[user.preset] || {};
+    const fromHtml = this._htmlOptions();
+    const preset = presets[user.preset ?? fromHtml.preset] || {};
     this.options = {
       ...defaults,
       ...preset,
+      ...fromHtml,
       ...user,
       classes: { ...defaults.classes, ...preset.classes, ...user.classes },
       messages: { ...user.messages },
@@ -387,6 +397,21 @@ export class Validator {
     if (this.options.injectStyles) injectStyles(this.doc, this.options.nonce);
     if (this.options.handleSubmit && this.root.tagName === 'FORM') this.root.noValidate = true;
     return this;
+  }
+
+  /** Options written on the form: data-lt-display, data-lt-highlight, data-lt-live, data-lt-preset. */
+  _htmlOptions() {
+    const out = {};
+    const attr = (name) => this.root.getAttribute(`data-lt-${name}`);
+    const bool = (v) => v !== 'false' && v !== '0' && v !== 'no';
+    if (attr('display')) {
+      const list = attr('display').split(/[\s,]+/).filter(Boolean);
+      out.display = list.length === 1 ? list[0] : list;
+    }
+    if (attr('highlight') !== null) out.highlight = bool(attr('highlight'));
+    if (attr('live') !== null) out.live = bool(attr('live'));
+    if (attr('preset')) out.preset = attr('preset');
+    return out;
   }
 
   /** The fields in the form, in document order. Fields inside [data-lt-ignore] are left out. */
@@ -466,7 +491,8 @@ export class Validator {
     const unit = el && this._unitFor(el);
     if (!unit) return null;
     const error = await this._check(unit);
-    this._renderUnit(unit, error);
+    this._renderUnit(unit, error, { neutral: !unit.rules.length });
+    this._report('field');
     return error ? error.message : null;
   }
 
@@ -491,16 +517,21 @@ export class Validator {
     }
     for (const e of found) this._renderUnit(e.unit, e);
     const result = makeResult(found.map(({ unit, ...e }) => e));
-    this._finish(result, opts);
+    this._finish(result, { ...opts, reason: 'server' });
     return result;
+  }
+
+  /** The errors currently shown, in document order. */
+  errors() {
+    return this._currentErrors().map(({ element, name, rule, message }) => ({ element, name, rule, message }));
   }
 
   /** Removes every message and highlight. */
   reset() {
     for (const unit of this._units({ all: true })) this._renderUnit(unit, null, { neutral: true });
     this._errors.clear();
-    this._renderSummary([]);
     this._submitted = false;
+    this._report('reset');
   }
 
   /** Removes the errors and every listener. */
@@ -642,6 +673,34 @@ export class Validator {
     return new Set(Array.isArray(d) ? d : [d]);
   }
 
+  /** Updates the summary and calls display functions with the errors shown now. */
+  _report(reason, { summary = true } = {}) {
+    const display = this._display();
+    const errors = this.errors();
+    if (summary) this._renderSummary(display.has('summary') ? errors : []);
+    for (const d of display) {
+      const fn = typeof d === 'function' ? d : d && typeof d.list === 'function' ? d.list.bind(d) : null;
+      if (fn) this._call(() => fn(errors, { reason, validator: this }));
+    }
+  }
+
+  /** Calls field() on object reporters. message is null when the field is fixed. */
+  _reportField(el, message) {
+    for (const d of this._display()) {
+      if (d && typeof d === 'object' && typeof d.field === 'function') {
+        this._call(() => d.field(el, message, { validator: this }));
+      }
+    }
+  }
+
+  _call(fn) {
+    try {
+      fn();
+    } catch (err) {
+      console.error('[litmus] display reporter threw', err);
+    }
+  }
+
   _apply(result, units, opts = {}) {
     if (opts.render === false) return;
     const byEl = new Map(result.errors.map((e) => [e.element, e]));
@@ -659,11 +718,15 @@ export class Validator {
 
   _finish(result, opts) {
     const display = this._display();
-    this._renderSummary(display.has('summary') ? result.errors : []);
+    this._report(opts.reason || 'validate');
     if (result.first && display.has('alert') && opts.alert !== false) this.options.alert(result.first.message);
     if (result.first && this.options.focusInvalid && opts.focus !== false) {
-      if (display.has('summary') && this._summary?.isConnected) this._focus(this._summary);
+      if (display.has('summary') && this._summary?.isConnected && !this._summary.hidden) this._focus(this._summary);
       else this._focus(result.first.element);
+    }
+    if (result.first && display.has('native') && opts.focus !== false) {
+      const el = result.first.element;
+      if (typeof el.reportValidity === 'function') el.reportValidity();
     }
     this.root.dispatchEvent(new (this.doc.defaultView.CustomEvent)('litmus:validated', { bubbles: true, detail: result }));
   }
@@ -688,17 +751,23 @@ export class Validator {
       const h = highlightTarget(x);
       if (h) targets.push(h);
     }
+    const { highlight } = this.options;
     const container = this.options.container ? unit.el.closest(this.options.container) : null;
     const wasInvalid = this._errors.has(unit.el);
 
     if (error) {
       this._errors.set(unit.el, { element: unit.el, name: unit.el.name || unit.el.id, ...error });
-      for (const t of targets) {
-        removeClasses(t, classes.valid);
-        addClasses(t, classes.invalid);
+      if (highlight) {
+        for (const t of targets) {
+          removeClasses(t, classes.valid);
+          addClasses(t, classes.invalid);
+        }
+        if (container) addClasses(container, classes.container);
       }
-      unit.group.forEach((x) => x.setAttribute('aria-invalid', 'true'));
-      if (container) addClasses(container, classes.container);
+      unit.group.forEach((x) => {
+        x.setAttribute('aria-invalid', 'true');
+        if (display.has('native')) x.setCustomValidity?.(error.message);
+      });
       if (display.has('inline')) {
         const msg = this._messageEl(unit);
         msg.textContent = error.message;
@@ -709,6 +778,7 @@ export class Validator {
       } else {
         this._removeMessage(unit);
       }
+      this._reportField(unit.el, error.message);
       if (!wasInvalid) unit.el.dispatchEvent(new (this.doc.defaultView.CustomEvent)('litmus:invalid', { bubbles: true, detail: error }));
       return;
     }
@@ -716,13 +786,19 @@ export class Validator {
     this._errors.delete(unit.el);
     for (const t of targets) {
       removeClasses(t, classes.invalid);
-      if (this.options.showValid && !neutral) addClasses(t, classes.valid);
+      if (highlight && this.options.showValid && !neutral) addClasses(t, classes.valid);
       else removeClasses(t, classes.valid);
     }
-    unit.group.forEach((x) => x.removeAttribute('aria-invalid'));
+    unit.group.forEach((x) => {
+      x.removeAttribute('aria-invalid');
+      x.setCustomValidity?.('');
+    });
     if (container) removeClasses(container, classes.container);
     this._removeMessage(unit);
-    if (wasInvalid) unit.el.dispatchEvent(new (this.doc.defaultView.CustomEvent)('litmus:valid', { bubbles: true }));
+    if (wasInvalid) {
+      this._reportField(unit.el, null);
+      unit.el.dispatchEvent(new (this.doc.defaultView.CustomEvent)('litmus:valid', { bubbles: true }));
+    }
   }
 
   _messageEl(unit) {
@@ -830,10 +906,11 @@ export class Validator {
     this._seq.set(unit.el, seq);
     const done = (error) => {
       if (this._seq.get(unit.el) !== seq) return; // a newer check has started
+      const before = this._errors.get(unit.el)?.message;
       this._renderUnit(unit, error, { neutral: !unit.rules.length });
-      if (this._summary && !this._summary.hidden && this._display().has('summary')) {
-        this._renderSummary(this._currentErrors());
-      }
+      if (before === (error ? error.message : undefined)) return; // nothing changed
+      // Keep an open summary up to date, but don't open one while the user is typing.
+      this._report('live', { summary: !!this._summary && !this._summary.hidden });
     };
     const res = this._check(unit);
     if (isThenable(res)) res.then(done);
@@ -1023,8 +1100,13 @@ export function installLegacy(global = globalThis) {
         console.error(`[litmus] deforayValidator: no element with id "${formId}"`);
         return null;
       }
+      // Settings written on the form itself (data-lt-display etc.) win over these defaults.
+      const base = { ...this.defaults };
+      for (const key of ['display', 'highlight', 'live', 'preset']) {
+        if (this.form.hasAttribute(`data-lt-${key}`)) delete base[key];
+      }
       return new Validator(this.form, {
-        ...this.defaults,
+        ...base,
         useTitle: useTitle !== false && this.defaults.useTitle !== false,
         alert: (message) => api.printError(message),
         ...rest,

@@ -225,3 +225,96 @@ test('blur checks wait while the pointer is down, so the click on Submit is not 
   await tick();
   assert.equal($(w, '.lt-message').textContent, 'Please enter at least 3 characters.');
 });
+
+test('display: summary only, so nothing appears next to the fields', () => {
+  const w = page(FORM);
+  new w.Litmus.Validator('#f', { display: 'summary' });
+  submit(w, '#f');
+  assert.equal($$(w, '.lt-message').length, 0);
+  assert.ok($(w, '.lt-summary'));
+  assert.ok($(w, '#name').classList.contains('lt-invalid'), 'fields are still highlighted');
+});
+
+test('highlight: false leaves the fields unstyled but keeps aria-invalid', () => {
+  const w = page(FORM);
+  new w.Litmus.Validator('#f', { highlight: false });
+  submit(w, '#f');
+  const name = $(w, '#name');
+  assert.equal(name.classList.contains('lt-invalid'), false);
+  assert.equal(name.getAttribute('aria-invalid'), 'true');
+  assert.equal($$(w, '.lt-message').length, 1, 'messages still show');
+});
+
+test('display: none with highlight: false shows nothing at all', () => {
+  const w = page(FORM);
+  const v = new w.Litmus.Validator('#f', { display: 'none', highlight: false });
+  assert.equal(submit(w, '#f'), false, 'still blocks the submit');
+  assert.equal($$(w, '.lt-message, .lt-summary, .lt-invalid').length, 0);
+  assert.equal(v.errors().length, 1);
+});
+
+test('a display function gets every change: submit, live fixes, server errors, reset', () => {
+  const w = page(FORM);
+  const calls = [];
+  const v = new w.Litmus.Validator('#f', {
+    display: (errors, { reason }) => calls.push([reason, Array.from(errors, (e) => e.name)]),
+  });
+  submit(w, '#f');
+  type(w, '#name', 'Amit');
+  v.showErrors({ email: 'Taken' });
+  v.reset();
+  assert.deepEqual(calls, [
+    ['validate', ['name']],
+    ['live', []],
+    ['server', ['email']],
+    ['reset', []],
+  ]);
+  assert.equal($$(w, '.lt-message').length, 0, 'a function on its own replaces the inline messages');
+});
+
+test('an object reporter gets field() calls, e.g. for tooltips', () => {
+  const w = page(FORM);
+  const seen = [];
+  new w.Litmus.Validator('#f', {
+    display: ['inline', { field: (el, message) => seen.push([el.id, message]) }],
+  });
+  submit(w, '#f');
+  type(w, '#name', 'Amit');
+  assert.deepEqual(seen, [['name', 'This field is required.'], ['name', null]]);
+  assert.equal($$(w, '.lt-message').length, 0, 'inline message removed after the fix');
+});
+
+test('display: native uses the browser bubble via setCustomValidity', () => {
+  const w = page(FORM);
+  let reported = null;
+  w.HTMLInputElement.prototype.reportValidity = function () { reported = this; return false; };
+  new w.Litmus.Validator('#f', { display: 'native' });
+  submit(w, '#f');
+  assert.equal($(w, '#name').validationMessage, 'This field is required.');
+  assert.equal(reported, $(w, '#name'));
+  type(w, '#name', 'Amit');
+  assert.equal($(w, '#name').validationMessage, '');
+});
+
+test('options can be written on the form in HTML', () => {
+  const w = page(FORM.replace('<form id="f">', '<form id="f" data-lt-display="summary" data-lt-highlight="false">'));
+  const v = new w.Litmus.Validator('#f');
+  submit(w, '#f');
+  assert.ok($(w, '.lt-summary'));
+  assert.equal($$(w, '.lt-message, .lt-invalid').length, 0);
+  v.configure({ display: 'inline' });
+  assert.equal(v.options.display, 'inline', 'JavaScript options win over HTML');
+});
+
+test('a display function that throws does not break validation', () => {
+  const w = page(FORM);
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    new w.Litmus.Validator('#f', { display: ['inline', () => { throw new Error('boom'); }] });
+    assert.equal(submit(w, '#f'), false);
+    assert.equal($$(w, '.lt-message').length, 1);
+  } finally {
+    console.error = orig;
+  }
+});

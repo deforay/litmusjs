@@ -34,12 +34,12 @@ To upgrade, download the new tag, read its release notes, and test the project's
 ```html
 <!-- New API: window.Litmus -->
 <script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.0.0/dist/litmus.min.js"
-        integrity="sha384-iJqdVyWAVyUIbci1JyDgdpU0FoYe/PisLn0wxE872ncfaEIJhe5uJkAwfETywM5S"
+        integrity="sha384-Cn0NI84jknGl/U0q21xu9U7MWPm0zn47X2JBY66Wd7iMnPVgerfEPNu7h2Yw8p72"
         crossorigin="anonymous"></script>
 
 <!-- New API plus deforayValidator.init() and the old helpers -->
 <script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.0.0/dist/litmus.legacy.min.js"
-        integrity="sha384-mrtTmUMnZuBjHA7UgyHPECWtidaCBjvsBp9BK7fp+MmN3znUnMWR1r1WQPcGR7yO"
+        integrity="sha384-wlm2Y/2F4Pr8eaiFIGfFoPNx8LPi4thM46iEIBkerueZ20zsGKJBkNVbUMdn+D0G"
         crossorigin="anonymous"></script>
 ```
 
@@ -170,11 +170,89 @@ Litmus.setMessages({
 
 Messages are inserted as text, never as HTML.
 
+## Showing errors your way
+
+Checking and showing are separate, so you choose how errors look, or whether they appear at all. The submit is blocked either way.
+
+| You want | Use |
+| --- | --- |
+| Messages under each field (default) | `display: 'inline'` |
+| No messages next to fields, a list at the top instead | `display: 'summary'` |
+| Both | `display: ['summary', 'inline']` |
+| The browser's own bubble | `display: 'native'` |
+| A single `alert()` | `display: 'alert'` |
+| Only the red border, no text | `display: 'none'` |
+| Text but no red border | `highlight: false` |
+| Nothing visible; your code decides | `display: 'none', highlight: false`, then read `v.errors()` |
+| Your own UI: toast, modal, sidebar | a function, below |
+| Per-field UI: tooltips, popovers | an object with `field()`, below |
+
+### Your own UI
+
+A function in `display` receives every error currently shown, each time anything changes: on submit, as the user fixes fields, after `showErrors()`, and on `reset()`.
+
+```js
+new Litmus.Validator('#form', {
+  display: (errors, { reason }) => {
+    if (reason === 'validate' && errors.length) {
+      toast(`${errors.length} field(s) need attention`);
+    }
+    renderSidebar(errors);   // [{ element, name, rule, message }]
+  },
+});
+```
+
+Mix it with the built-in modes: `display: ['inline', updateErrorCount]`.
+
+### Tooltips and popovers
+
+An object with `field(element, message)` is called for each field as it fails or is fixed. `message` is `null` when the field is fixed.
+
+```js
+new Litmus.Validator('#form', {
+  display: {
+    field(el, message) {
+      if (message) tippy(el, { content: message, trigger: 'manual' }).show();
+      else el._tippy?.destroy();
+    },
+  },
+});
+```
+
+An object can also have `list(errors, ctx)`, which works like the function above.
+
+### In HTML only
+
+Options can be written on the form, so pages need no extra JavaScript. Options passed in JavaScript win.
+
+```html
+<form data-lt-display="summary inline" data-lt-highlight="false" data-lt-preset="bootstrap5" data-lt-live="false">
+```
+
+This also works on old pages that use `deforayValidator.init()`. The attribute wins over the legacy `alert()` default, so you can switch one form at a time.
+
+### Restyling the inline messages
+
+The inline message is a plain `<div class="lt-message">` placed after the field. For example, to float messages under fields without moving the layout:
+
+```css
+.field { position: relative; }
+.lt-message {
+  position: absolute; inset-inline-start: 0; top: 100%; z-index: 10;
+  margin-top: 4px; padding: 4px 8px; border-radius: 6px;
+  background: var(--lt-error); color: #fff;
+}
+.lt-message::before { background-color: #fff; }
+```
+
+Use `classes: { message: 'my-error' }` to use your own class names instead, or `data-lt-message="#somewhere"` to put a field's message somewhere else.
+
 ## Options
 
 ```js
 new Litmus.Validator('#form', {
-  display: 'inline',        // 'inline' | 'summary' | 'alert' | 'none', or e.g. ['summary', 'inline']
+  display: 'inline',        // 'inline' | 'summary' | 'alert' | 'native' | 'none' | function | { field, list }, or an array
+  highlight: true,          // red border on invalid fields
   preset: null,             // 'bootstrap5' | 'bootstrap4' | 'bootstrap3'
   container: null,          // e.g. '.form-group': this wrapper also gets classes.container
   showValid: false,         // mark valid fields green too
@@ -206,6 +284,7 @@ const v = new Litmus.Validator('#form');
 await v.validate();           // { valid, errors: [{ element, name, rule, message }], first }
 v.validateSync();             // same, synchronously; async rules are skipped
 await v.isValid();            // true or false, shows nothing
+v.errors();                   // the errors currently shown
 await v.validateField('email');
 v.showErrors({ email: 'This email is already registered.' }); // errors from the server
 v.reset();

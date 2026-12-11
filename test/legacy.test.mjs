@@ -150,3 +150,19 @@ test('the modern bundle does not define legacy globals', () => {
   assert.equal(typeof w.isRequired, 'undefined');
   assert.equal(typeof w.Litmus.Validator, 'function');
 });
+
+test('an old page can pick its display in HTML, overriding the legacy alert', () => {
+  const w = page(FORM.replace('<form id="userForm"', '<form id="userForm" data-lt-display="inline"'), { bundle: 'legacy' });
+  assert.equal(w.deforayValidator.init({ formId: 'userForm' }), false);
+  assert.deepEqual(w.alerts, []);
+  assert.equal($(w, '#userName').nextElementSibling.textContent, 'Please enter user name');
+});
+
+test('legacy defaults can use a display function too', () => {
+  const w = page(FORM, { bundle: 'legacy' });
+  const got = [];
+  w.deforayValidator.defaults.display = (errors) => got.push(errors.length);
+  w.deforayValidator.init({ formId: 'userForm' });
+  assert.deepEqual(got, [3]);
+  assert.deepEqual(w.alerts, []);
+});
