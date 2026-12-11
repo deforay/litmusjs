@@ -297,6 +297,10 @@ Some fields that used to fail will now pass, and the reverse:
 | `isNumericBetween` called the wrong function and never worked | works |
 | only the first error was ever shown | all errors, except in `alert` mode |
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
 ## Development
 
 ```sh

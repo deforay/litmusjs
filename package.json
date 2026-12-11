@@ -3,6 +3,21 @@
   "version": "1.0.0",
   "description": "Declarative form validation with no dependencies: inline messages, themeable with CSS variables, and backward compatible with deforayValidation.js.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deforay/litmusjs.git"
+  },
+  "homepage": "https://github.com/deforay/litmusjs#readme",
+  "bugs": {
+    "url": "https://github.com/deforay/litmusjs/issues"
+  },
+  "keywords": [
+    "form",
+    "validation",
+    "validator",
+    "accessible",
+    "no-dependencies"
+  ],
   "type": "module",
   "main": "dist/litmus.js",
   "module": "dist/litmus.esm.js",
@@ -16,8 +31,16 @@
     "./legacy": "./dist/litmus.legacy.js",
     "./style.css": "./dist/litmus.css"
   },
-  "files": ["dist", "types", "README.md"],
-  "sideEffects": ["*.css", "./dist/litmus.legacy.js"],
+  "files": [
+    "dist",
+    "types",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "*.css",
+    "./dist/litmus.legacy.js"
+  ],
   "scripts": {
     "build": "node build.mjs",
     "test": "node build.mjs && node --test test/*.test.mjs"
