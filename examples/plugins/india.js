@@ -13,23 +13,23 @@ Litmus.use({
     // Replaces the built-in phone rule, so class="isMobile" uses it too.
     phone: {
       validate: (value) => /^(\+91|0)?[6-9]\d{9}$/.test(value.replace(/[\s-]/g, '')),
-      message: 'Please enter a 10-digit mobile number.',
+      message: 'Enter a 10-digit mobile number.',
     },
     pincode: {
       validate: (value) => /^[1-9]\d{5}$/.test(value.trim()),
-      message: 'Please enter a 6-digit PIN code.',
+      message: 'Enter a 6-digit PIN code.',
     },
     pan: {
       validate: (value) => /^[A-Z]{5}\d{4}[A-Z]$/.test(value.trim().toUpperCase()),
-      message: 'Please enter a valid PAN, like ABCDE1234F.',
+      message: 'Enter a valid PAN, like ABCDE1234F.',
     },
     gstin: {
       validate: (value) => /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value.trim().toUpperCase()),
-      message: 'Please enter a valid 15-character GSTIN.',
+      message: 'Enter a valid 15-character GSTIN.',
     },
   },
 
-  // class="isPincode" etc. on existing pages, or data-validate="pincode" on new ones.
+  // Existing pages use class="isPincode", "isPan" and "isGstin". New pages use data-validate.
   classes: {
     isPincode: 'pincode',
     isPan: 'pan',

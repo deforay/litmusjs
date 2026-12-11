@@ -204,11 +204,11 @@
     </div>
     <form id="userForm" name="userForm" method="post" onsubmit="return false">
       <div class="row">
-        <div class="field"><label for="lg-user">User name</label><input type="text" id="lg-user" name="userName" class="form-control isRequired" title="Please enter user name"></div>
-        <div class="field"><label for="lg-email">Email</label><input type="text" id="lg-email" name="email" class="form-control isRequired isEmail" title="Please enter a valid email"></div>
+        <div class="field"><label for="lg-user">User name</label><input type="text" id="lg-user" name="userName" class="form-control isRequired" title="Enter your user name"></div>
+        <div class="field"><label for="lg-email">Email</label><input type="text" id="lg-email" name="email" class="form-control isRequired isEmail" title="Enter a valid email address"></div>
       </div>
       <div class="row">
-        <div class="field"><label for="lg-pw">Password</label><input type="password" id="lg-pw" name="password" class="form-control isRequired" title="Please enter password"></div>
+        <div class="field"><label for="lg-pw">Password</label><input type="password" id="lg-pw" name="password" class="form-control isRequired" title="Enter a password"></div>
         <div class="field"><label for="lg-pw2">Confirm password</label><input type="password" id="lg-pw2" name="password" class="form-control confirmPassword" title="Passwords do not match"></div>
       </div>
       <div class="actions"><button type="button" onclick="validateNow()">Save user</button><span class="status" id="legacy-status"></span></div>
@@ -233,7 +233,7 @@ Litmus.use({
     },
     pincode: {
       validate: (value) => /^[1-9]\d{5}$/.test(value),
-      message: 'Please enter a 6-digit PIN code.',
+      message: 'Enter a 6-digit PIN code.',
     },
   },
   classes: { isSampleCode: 'sampleCode' },

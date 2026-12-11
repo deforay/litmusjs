@@ -15,12 +15,12 @@ test('use() adds rules, class names and messages in one call', () => {
   w.Litmus.use({
     name: 'india',
     rules: { gst: (v) => /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v) },
-    messages: { gst: 'Please enter a valid GSTIN.' },
+    messages: { gst: 'Enter a valid GSTIN.' },
     classes: { isGstNumber: 'gst', 'isBetween_*': 'between' },
   });
   const v = new w.Litmus.Validator('#f');
   assert.equal(submit(w, '#f'), false);
-  assert.deepEqual(Array.from(v.errors(), (e) => e.message), ['Please enter a valid GSTIN.', 'Please enter a value between 1 and 5.']);
+  assert.deepEqual(Array.from(v.errors(), (e) => e.message), ['Enter a valid GSTIN.', 'Enter a value between 1 and 5.']);
   assert.ok(w.Litmus.plugins.has('india'));
 });
 
@@ -33,9 +33,9 @@ test('a class can stand for several rules', async () => {
 
 test('a plugin can replace a built-in rule, e.g. a stricter phone check', async () => {
   const w = page(`<form id="f"><input name="m" class="isMobile" value="+44 20 7946 0958"></form>`);
-  w.Litmus.use({ rules: { phone: { validate: (v) => /^(\+91)?[6-9]\d{9}$/.test(v.replace(/\s/g, '')), message: 'Please enter a 10-digit mobile number.' } } });
+  w.Litmus.use({ rules: { phone: { validate: (v) => /^(\+91)?[6-9]\d{9}$/.test(v.replace(/\s/g, '')), message: 'Enter a 10-digit mobile number.' } } });
   const r = await new w.Litmus.Validator('#f').validate();
-  assert.equal(r.first.message, 'Please enter a 10-digit mobile number.');
+  assert.equal(r.first.message, 'Enter a 10-digit mobile number.');
 });
 
 test('rules can belong to one form only', async () => {

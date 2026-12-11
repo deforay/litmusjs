@@ -17,11 +17,11 @@ test('india: mobile, PIN, PAN and GSTIN on an old page', () => {
     <input id="g" name="g" class="isGstin" value="27AAPFU0939F1ZV">
   </form>`, { bundle: 'legacy', plugins: ['india'] });
   assert.equal(w.deforayValidator.init({ formId: 'f', useTitle: false }), false);
-  assert.deepEqual(w.alerts, ['Please enter a 10-digit mobile number.']);
+  assert.deepEqual(w.alerts, ['Enter a 10-digit mobile number.']);
   type(w, '#m', '+91 98765 43210');
   w.alerts.length = 0;
   w.deforayValidator.init({ formId: 'f', useTitle: false });
-  assert.deepEqual(w.alerts, ['Please enter a 6-digit PIN code.']);
+  assert.deepEqual(w.alerts, ['Enter a 6-digit PIN code.']);
   type(w, '#p', '411001');
   assert.equal(w.deforayValidator.init({ formId: 'f', useTitle: false }), true);
 });
@@ -57,6 +57,6 @@ test('mail-server: host name rule and errors in a Bootstrap alert', () => {
   assert.deepEqual(w.alerts, []);
   const box = $(w, '#lt-alerts');
   assert.ok(box.classList.contains('alert-danger'));
-  assert.match(box.textContent, /Please enter a host name/);
+  assert.match(box.textContent, /Enter a host name/);
   assert.equal(insert(w, $(w, '#port'), 'x'), '70000', 'port only takes digits');
 });

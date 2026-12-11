@@ -1,8 +1,8 @@
 /*
  * @deforay/litmus: default theme
  *
- * Restyle it by overriding these custom properties on :root, on one form,
- * or on any container. You rarely need to write selectors of your own.
+ * Restyle it by overriding these custom properties on :root, on one form, or on any container.
+ * Most changes need no selectors of your own.
  *
  *   #myForm { --lt-error: #d92d20; --lt-message-size: 0.75rem; }
  *

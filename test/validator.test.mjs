@@ -30,8 +30,8 @@ test('blocks submit and shows inline messages with ARIA links', () => {
   const messages = $$(w, '.lt-message').map((m) => m.textContent);
   assert.deepEqual(messages, [
     'This field is required.',
-    'Please enter a valid email address.',
-    'Please enter a value between 0 and 120.',
+    'Enter a valid email address.',
+    'Enter a value between 0 and 120.',
   ]);
   assert.equal(w.document.activeElement, name, 'focuses the first invalid field');
   assert.ok($(w, '#lt-styles'), 'injects the default theme');
@@ -52,7 +52,7 @@ test('live re-validation clears an error once the field is fixed', () => {
   submit(w, '#f');
   assert.equal($$(w, '.lt-message').length, 1);
   type(w, '#name', 'Am');
-  assert.equal($(w, '.lt-message').textContent, 'Please enter at least 3 characters.');
+  assert.equal($(w, '.lt-message').textContent, 'Enter at least 3 characters.');
   type(w, '#name', 'Amit');
   assert.equal($$(w, '.lt-message').length, 0);
   assert.equal($(w, '#name').hasAttribute('aria-invalid'), false);
@@ -98,14 +98,14 @@ test('checkbox and radio groups are validated once, as a group', async () => {
   </form>`);
   const v = new w.Litmus.Validator('#f');
   let r = await v.validate();
-  assert.deepEqual(Array.from(r.errors, (e) => e.message), ['Please select an option.']);
+  assert.deepEqual(Array.from(r.errors, (e) => e.message), ['Select an option.']);
   assert.equal($$(w, '.lt-message').length, 1);
   assert.equal($$(w, '.form-check')[1].nextElementSibling.className, 'lt-message', 'message goes after the last option');
 
   $$(w, '[name=sex]')[1].checked = true;
   $$(w, '[name="tests[]"]')[0].checked = true;
   r = await v.validate();
-  assert.deepEqual(Array.from(r.errors, (e) => e.message), ['Please select at least 2.']);
+  assert.deepEqual(Array.from(r.errors, (e) => e.message), ['Select at least 2.']);
 });
 
 test('hidden and disabled fields are skipped; hidden inputs with rules are not', async () => {
@@ -223,7 +223,7 @@ test('blur checks wait while the pointer is down, so the click on Submit is not 
   assert.equal($$(w, '.lt-message').length, 0, 'nothing moves while the button is pressed');
   w.document.dispatchEvent(new w.Event('pointerup', { bubbles: true }));
   await tick();
-  assert.equal($(w, '.lt-message').textContent, 'Please enter at least 3 characters.');
+  assert.equal($(w, '.lt-message').textContent, 'Enter at least 3 characters.');
 });
 
 test('display: summary only, so nothing appears next to the fields', () => {

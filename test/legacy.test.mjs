@@ -63,7 +63,7 @@ test('isMobile and isNumeric legacy classes still apply', () => {
   $(w, '#role').value = '1';
   type(w, '#phone', 'abc');
   w.deforayValidator.init({ formId: 'userForm' });
-  assert.deepEqual(w.alerts, ['Please enter a valid phone number.']);
+  assert.deepEqual(w.alerts, ['Enter a valid phone number.']);
 });
 
 test('one line switches every old form to inline messages', () => {

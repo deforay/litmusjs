@@ -110,7 +110,7 @@ const fieldChecks = [];
 /**
  * Registers a rule, or replaces one.
  *
- *   addRule('even', (value) => toNumber(value) % 2 === 0, 'Please enter an even number.');
+ *   addRule('even', (value) => toNumber(value) % 2 === 0, 'Enter an even number.');
  *   addRule('username', {
  *     validate: async (value) => (await fetch(`/check?u=${value}`)).ok || 'That username is taken.',
  *   });
@@ -125,7 +125,7 @@ export function addRule(name, definition, message) {
   if (message !== undefined) def.message = message;
   if (typeof def.validate !== 'function') throw new TypeError(`Rule "${name}" needs a validate function`);
   registry.set(name, { skipEmpty: true, ...def });
-  // The rule's own message replaces the default; setMessages() can still change it later.
+  // The rule's own message replaces the default message. setMessages() can still change it.
   if (def.message !== undefined) messages[name] = def.message;
 }
 
@@ -139,31 +139,31 @@ export function addFieldCheck(fn) {
 
 /** Default English messages. Placeholders: {0}, {1}, {args}, {label}. */
 export const messages = {
-  invalid: 'Please check this field.',
+  invalid: 'Check this field.',
   required: (args, ctx) => (isCheckable(ctx.el) || ctx.el.tagName === 'SELECT'
-    ? 'Please select an option.'
+    ? 'Select an option.'
     : 'This field is required.'),
-  email: 'Please enter a valid email address.',
-  numeric: 'Please enter a valid number.',
-  integer: 'Please enter a whole number.',
-  digits: 'Please enter digits only.',
-  alpha: 'Please use letters only.',
-  alphaNum: 'Please use letters and numbers only.',
+  email: 'Enter a valid email address.',
+  numeric: 'Enter a valid number.',
+  integer: 'Enter a whole number.',
+  digits: 'Enter digits only.',
+  alpha: 'Use letters only.',
+  alphaNum: 'Use letters and numbers only.',
   minLength: (args, ctx) => (Array.isArray(ctx.value)
-    ? 'Please select at least {0}.'
-    : 'Please enter at least {0} characters.'),
+    ? 'Select at least {0}.'
+    : 'Enter at least {0} characters.'),
   maxLength: (args, ctx) => (Array.isArray(ctx.value)
-    ? 'Please select no more than {0}.'
-    : 'Please enter no more than {0} characters.'),
-  exactLength: 'Please enter exactly {0} characters.',
-  min: 'Please enter {0} or more.',
-  max: 'Please enter {0} or less.',
-  between: 'Please enter a value between {0} and {1}.',
-  in: 'Please enter one of: {args}.',
-  url: 'Please enter a valid web address, starting with http:// or https://.',
-  phone: 'Please enter a valid phone number.',
-  port: 'Please enter a port number from 1 to 65535.',
-  pattern: 'Please match the requested format.',
+    ? 'Select no more than {0}.'
+    : 'Enter no more than {0} characters.'),
+  exactLength: 'Enter exactly {0} characters.',
+  min: 'Enter {0} or more.',
+  max: 'Enter {0} or less.',
+  between: 'Enter a value between {0} and {1}.',
+  in: 'Enter one of: {args}.',
+  url: 'Enter a web address that starts with http:// or https://.',
+  phone: 'Enter a valid phone number.',
+  port: 'Enter a port number from 1 to 65535.',
+  pattern: 'Use the requested format.',
   match: (args, ctx) => (ctx.el.type === 'password'
     ? 'The passwords do not match.'
     : 'The values do not match.'),
@@ -247,10 +247,11 @@ export function parseRules(spec) {
 }
 
 /*
- * Class names that stand for rules. The built-in ones are the classes of deforayValidation.js;
- * projects add their own with addClass().
+ * Class names that stand for rules. The built-in ones are the classes of deforayValidation.js.
+ * addClass() adds more.
  *   exact:  class="isRequired"        -> required
- *   prefix: class="minLength_5"       -> minLength:5   (the part after the prefix, split on _, is the args)
+ *   prefix: class="minLength_5"       -> minLength:5
+ * For a prefix class, the text after the prefix, split on _, gives the args.
  */
 const classRules = new Map();
 const classPrefixes = new Map();
@@ -300,8 +301,8 @@ const filters = new Map();
 const filterClasses = new Map();
 
 /**
- * Registers a filter. def is a RegExp, or a function, that accepts every value
- * the field may hold while the user is still typing, including partial ones.
+ * Registers a filter. def is a RegExp or a function.
+ * def must accept every value the field holds while the user types, including partial values.
  *   addFilter('pincode', /^\d{0,6}$/)
  *   addFilter('upper', (value) => value === value.toUpperCase())
  */
@@ -374,16 +375,16 @@ if (globalThis.document && typeof globalThis.document.addEventListener === 'func
 
 export const defaults = {
   /**
-   * Where messages appear. Any of, or an array of:
+   * Where messages appear. One of these values, or an array of them:
    *   'inline' | 'summary' | 'alert' | 'native' | 'none'
-   *   (errors, { reason, validator }) => void         called with all current errors after every change
-   *   { field(element, message, ctx), list(errors, ctx) }   field() is called per field; message is null when fixed
-   * Can also be set in HTML: <form data-lt-display="summary inline">
+   *   (errors, { reason, validator }) => void         Litmus calls it with all current errors after every change.
+   *   { field(element, message, ctx), list(errors, ctx) }   Litmus calls field() once per field. message is null for a fixed field.
+   * HTML equivalent: <form data-lt-display="summary inline">
    */
   display: 'inline',
-  /** Add classes.invalid / classes.valid to the fields themselves (the red border) */
+  /** Adds classes.invalid or classes.valid to the fields themselves. This draws the red border. */
   highlight: true,
-  /** A key of `presets`, e.g. 'bootstrap5' */
+  /** A key of `presets`, for example 'bootstrap5' */
   preset: null,
   classes: {
     invalid: 'lt-invalid',
@@ -393,7 +394,7 @@ export const defaults = {
     container: 'lt-has-error',
     disabled: 'lt-disabled',
   },
-  /** Selector for a wrapper that also gets classes.container, e.g. '.form-group' */
+  /** Selector for a wrapper that also gets classes.container, for example '.form-group' */
   container: null,
   /** Mark fields that pass, too */
   showValid: false,
@@ -421,19 +422,19 @@ export const defaults = {
   /** Where the summary goes otherwise: 'top' | 'bottom' (inside the form) | 'before' | 'after' (outside it) */
   summaryPosition: 'top',
   /**
-   * Opt-in. Make the submit buttons look disabled while the form is invalid.
-   *   true:       aria-disabled; the button can still be clicked, and a click shows the errors
-   *   'disabled': a real disabled button
+   * Off by default. Marks the submit buttons as disabled while the form is invalid.
+   *   true:       sets aria-disabled. The button stays clickable, and a click shows the errors.
+   *   'disabled': sets the disabled attribute.
    */
   disableWhileInvalid: false,
   /**
-   * Opt-in. Disable the submit buttons while async checks run and after a valid submit,
-   * so a double click cannot send the form twice. A string also replaces the label: 'Saving…'.
+   * Off by default. Disables the submit buttons while async rules run and after a valid submit.
+   * This stops a double click from sending the form twice. A string, such as 'Saving…', also replaces the label.
    */
   disableWhileSubmitting: false,
-  /** The buttons those two options manage. Default: the form's submit buttons and any [data-lt-submit]. */
+  /** The buttons that disableWhileInvalid and disableWhileSubmitting manage. Default: the form's submit buttons and [data-lt-submit]. */
   submitButtons: null,
-  summaryTitle: 'Please fix the following:',
+  summaryTitle: 'Fix these errors:',
   alert: (message) => globalThis.alert(message),
   injectStyles: true,
   /** CSP nonce for the injected <style> */
@@ -696,7 +697,7 @@ export class Validator {
     return true;
   }
 
-  /** Groups checkbox/radio fields by name; one unit per field otherwise. */
+  /** Returns one unit per checkbox or radio group, and one unit per other field. */
   _units({ all = false } = {}) {
     const fields = this.fields();
     const units = [];
@@ -814,7 +815,7 @@ export class Validator {
       .filter(Boolean));
     if (!checks.some(isThenable)) return finish(checks);
     if (sync) {
-      if (!quiet) warnOnce('sync-async', 'An async rule was skipped by validateSync(); use validate() instead.');
+      if (!quiet) warnOnce('sync-async', 'validateSync() skipped an async rule. Use validate() to run async rules.');
       return finish(checks.map((c) => (isThenable(c) ? null : c)));
     }
     return Promise.all(checks).then(finish);
@@ -1121,7 +1122,7 @@ export class Validator {
     setTimeout(() => this._updateButtons(), 0);
   }
 
-  /** Re-enables the submit buttons after a submit, e.g. when an AJAX save fails. */
+  /** Re-enables the submit buttons after a submit, for example when an AJAX save fails. */
   enableSubmit() {
     if (this._locks.delete('submitting')) this._updateButtons();
   }
@@ -1244,7 +1245,7 @@ export class Validator {
     on('change', (e) => {
       const el = e.target;
       this._touched.add(el);
-      // Typed fields are checked on blur instead (below); a change event also fires then.
+      // Litmus checks typed fields on blur instead. A change event also fires on blur.
       const picked = isCheckable(el) || el.tagName === 'SELECT' || el.type === 'file';
       if (!picked && !isActive(el)) return;
       if (pressing && !picked) held.add(el);
@@ -1298,7 +1299,7 @@ export class Validator {
         return;
       }
       if (deferred) {
-        // The buttons were disabled while checking; the submitter must be enabled to be sent.
+        // The buttons are disabled during the async check. The browser sends a submitter only if it is enabled.
         this._locks.delete('submitting');
         this._updateButtons();
         this._resubmit(e.submitter);
@@ -1355,12 +1356,12 @@ const pendingLegacyDefaults = {};
 
 /**
  * Adds a project's own rules, class names, filters, messages and settings in one call.
- * Load the plugin after Litmus and before forms are set up. See README "Extending Litmus".
+ * Load the plugin after Litmus and before any form is set up. See README "Extending Litmus".
  *
  *   Litmus.use({
  *     name: 'myproject',
  *     rules:    { smtpHost: (v) => /^[\w.-]+$/.test(v) },
- *     messages: { smtpHost: 'Please enter a valid host name.' },
+ *     messages: { smtpHost: 'Enter a valid host name.' },
  *     classes:  { isSmtpHost: 'smtpHost' },
  *     filters:  { hostname: /^[\w.-]*$/ },
  *     filterClasses: { isSmtpHost: 'hostname' },
@@ -1419,12 +1420,12 @@ function getApi() {
  * ------------------------------------------------------------------ */
 
 /**
- * Defines window.deforayValidator and the old global helper functions, so pages
- * written for deforayValidation.js keep working unchanged:
+ * Defines window.deforayValidator and the old global helper functions.
+ * Pages written for deforayValidation.js keep working unchanged:
  *
  *   if (deforayValidator.init({ formId: 'userForm' })) form.submit();
  *
- * Change how every old form looks with one line, before or after the first init():
+ * One line changes how every old form looks. It works before or after the first init():
  *   deforayValidator.defaults.display = 'inline';
  */
 export function installLegacy(global = globalThis) {
@@ -1454,7 +1455,7 @@ export function installLegacy(global = globalThis) {
       return valid;
     },
 
-    /** Re-enables the last form's buttons after disableWhileSubmitting, e.g. when an AJAX save fails. */
+    /** Re-enables the last form's buttons after disableWhileSubmitting, for example when an AJAX save fails. */
     enableSubmit() {
       if (this.form) Validator.get(this.form)?.enableSubmit();
     },
@@ -1481,7 +1482,7 @@ export function installLegacy(global = globalThis) {
         console.error(`[litmus] deforayValidator: no element with id "${formId}"`);
         return null;
       }
-      // Settings written on the form itself (data-lt-display etc.) win over these defaults.
+      // data-lt-* attributes on the form win over these defaults.
       const base = { ...this.defaults };
       const camel = (k) => k.replace(/-(\w)/g, (_, c) => c.toUpperCase());
       for (const key of ['display', 'highlight', 'live', 'preset', 'summary-position',

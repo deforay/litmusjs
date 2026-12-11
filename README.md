@@ -105,7 +105,7 @@ Use whichever fits; they combine.
 <input pattern="[A-Z]{3}-\d{4}">
 
 <!-- old classes still work -->
-<input class="form-control isRequired isEmail" title="Please enter a valid email">
+<input class="form-control isRequired isEmail" title="Enter a valid email address">
 ```
 
 Empty fields pass every rule except `required`, so an optional email field may stay blank.
@@ -136,7 +136,7 @@ Empty fields pass every rule except `required`, so an optional email field may s
 ```js
 const { addRule, toNumber } = Litmus;
 
-addRule('even', (value) => toNumber(value) % 2 === 0, 'Please enter an even number.');
+addRule('even', (value) => toNumber(value) % 2 === 0, 'Enter an even number.');
 
 // Return a string to choose the message. Return a Promise for async checks.
 addRule('uniqueSampleCode', async (value) => {
@@ -191,7 +191,7 @@ Litmus.use({
   legacy: { display: 'inline' },         // every deforayValidator.init()
 
   setup(Litmus) {
-    // anything else, e.g. replace deforayValidator.printError
+    // anything else, for example replace deforayValidator.printError
   },
 });
 ```
@@ -239,7 +239,7 @@ A paste keeps the characters that fit (`PIN: 560-001` becomes `560001`). Deletin
 
 Messages are chosen in this order:
 
-1. `data-msg-<rule>` on the field, e.g. `data-msg-required="Please enter the patient's name"`
+1. `data-msg-<rule>` on the field, for example `data-msg-required="Enter the patient's name"`
 2. `data-msg` on the field, used for any rule that fails
 3. the `title` attribute, when `useTitle: true`, or always for fields with the `useTitle` class (old behaviour)
 4. `options.messages`, then the global messages
@@ -411,11 +411,11 @@ new Litmus.Validator('#form', {
   display: 'inline',        // 'inline' | 'summary' | 'alert' | 'native' | 'none' | function | { field, list }, or an array
   highlight: true,          // red border on invalid fields
   preset: null,             // 'bootstrap5' | 'bootstrap4' | 'bootstrap3'
-  container: null,          // e.g. '.form-group': this wrapper also gets classes.container
+  container: null,          // for example '.form-group': this wrapper also gets classes.container
   showValid: false,         // mark valid fields green too
   live: true,               // re-check while the user types, once they have left the field or submitted
   handleSubmit: true,       // block the submit event while invalid
-  onValid: null,            // (result, event) => {}: called instead of submitting, e.g. for AJAX
+  onValid: null,            // (result, event) => {}: called instead of submitting, for example for AJAX
   onInvalid: null,          // (result, event) => {}
   focusInvalid: true,
   scroll: true,
@@ -428,7 +428,7 @@ new Litmus.Validator('#form', {
   rules: {},                // rules for this form only
   summaryTarget: null,      // element or selector for the summary (see Summary placement)
   summaryPosition: 'top',   // 'top' | 'bottom' | 'before' | 'after'
-  summaryTitle: 'Please fix the following:',
+  summaryTitle: 'Fix these errors:',
   disableWhileInvalid: false,     // true | 'disabled' (see Submit buttons)
   disableWhileSubmitting: false,  // true | a label such as 'Saving…'
   submitButtons: null,            // default: the form's submit buttons and [data-lt-submit]
@@ -447,7 +447,7 @@ await v.validate();           // { valid, errors: [{ element, name, rule, messag
 v.validateSync();             // same, synchronously; async rules are skipped
 await v.isValid();            // true or false, shows nothing
 v.errors();                   // the errors currently shown
-v.enableSubmit();             // enable the buttons after disableWhileSubmitting, e.g. when a save fails
+v.enableSubmit();             // enable the buttons after disableWhileSubmitting, for example when a save fails
 await v.validateField('email');
 v.showErrors({ email: 'This email is already registered.' }); // errors from the server
 v.reset();
@@ -575,7 +575,7 @@ Some fields that used to fail will now pass, and the reverse:
 | --- | --- |
 | Empty optional `isNumeric` fields failed in some copies (the check returned `undefined`) | pass |
 | Empty optional `isAlpha`, `isAlphaNum`, `minLength_N`, `maxLength_N` fields failed | pass; add `isRequired` if they must be filled |
-| `isEmail` rejected `a+b@x.com` and TLDs over 6 letters, e.g. `.technology` | accepted |
+| `isEmail` rejected `a+b@x.com` and TLDs over 6 letters, for example `.technology` | accepted |
 | `isNumeric` accepted `0x1A` and `Infinity` | rejected |
 | `isAlpha` passed anything containing one letter (`abc123!`) | letters and spaces only |
 | `isRequired` passed a field of only spaces | fails |

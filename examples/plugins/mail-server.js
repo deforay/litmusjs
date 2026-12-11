@@ -11,11 +11,11 @@ Litmus.use({
   rules: {
     hostname: {
       validate: (value) => /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value.trim()),
-      message: 'Please enter a host name, like smtp.example.org.',
+      message: 'Enter a host name, like smtp.example.org.',
     },
   },
 
-  // isValidPort and isValidSSL are built in; this adds the host name.
+  // isValidPort and isValidSSL are built in. This plugin adds the host name.
   classes: {
     isHostname: 'hostname',
   },
@@ -29,8 +29,8 @@ Litmus.use({
   },
 
   setup() {
-    // Old pages call deforayValidator.init(); show their first error in a dismissible
-    // Bootstrap alert at the top of the content area instead of a browser alert().
+    // Old pages call deforayValidator.init(). This shows the first error in a dismissible
+    // Bootstrap alert at the top of the content area, in place of a browser alert().
     deforayValidator.printError = (message) => {
       const box = document.createElement('div');
       box.className = 'alert alert-danger alert-dismissible';

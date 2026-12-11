@@ -20,7 +20,7 @@ Litmus.use({
     preset: 'bootstrap3',
   },
 
-  // Messages in the user's language, rendered by PHP, e.g.
+  // Messages in the user's language, rendered by PHP. For example:
   // $litmusMessages = ['required' => _('This field is required.'), ...];
   messages: window.litmusMessages || {},
 });

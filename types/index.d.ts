@@ -2,7 +2,7 @@ export type RuleValue = string | string[];
 
 export interface RuleContext {
   el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-  /** All fields in a checkbox or radio group; just [el] otherwise. */
+  /** All fields in a checkbox or radio group. For any other field, [el]. */
   group: Element[];
   root: HTMLElement;
   form: HTMLElement;
@@ -10,7 +10,7 @@ export interface RuleContext {
   validator: Validator;
 }
 
-/** true passes; false fails with the rule's message; a non-empty string fails with that message. */
+/** true passes. false fails with the rule's message. A non-empty string fails with that message. */
 export type RuleResult = boolean | string | null | undefined;
 export type RuleFn = (value: RuleValue, args: string[], ctx: RuleContext) => RuleResult | Promise<RuleResult>;
 export type Message = string | ((args: string[], ctx: RuleContext) => string);
@@ -18,7 +18,7 @@ export type Message = string | ((args: string[], ctx: RuleContext) => string);
 export interface RuleDefinition {
   validate: RuleFn;
   message?: Message;
-  /** Skip the rule when the field is empty. Default true; `required` sets false. */
+  /** Skips the rule when the field is empty. Default true. The `required` rule sets false. */
   skipEmpty?: boolean;
 }
 
