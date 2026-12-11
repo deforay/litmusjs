@@ -34,12 +34,12 @@ To upgrade, download the new tag, read its release notes, and test the project's
 ```html
 <!-- New API: window.Litmus -->
 <script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.1.0/dist/litmus.min.js"
-        integrity="sha384-gX0RgjPCVeZieX3HxKig8C/JP93T7B0e4+Y4EY3kO7GLbHatV3C2oUFEGMT5QRNO"
+        integrity="sha384-Ta1zl6y4THqrJox5McZlOCfU/+uAiqBhEio/y+2DL0s5UK2pDkzRpELywzm+EOZg"
         crossorigin="anonymous"></script>
 
 <!-- New API plus deforayValidator.init() and the old helpers -->
 <script src="https://cdn.jsdelivr.net/gh/deforay/litmusjs@1.1.0/dist/litmus.legacy.min.js"
-        integrity="sha384-o2l3MV4ttJtJPYmxdZZOoiY/DkshQRMmfY5KDdD+VYSOI5tF2P7z84xE7osW973j"
+        integrity="sha384-aR18J3RhUSdePqAPhGcCZfZK8o6/RvpGet6mKptteDgLYJd/TOFoXt0QTn247S6E"
         crossorigin="anonymous"></script>
 ```
 
@@ -149,6 +149,90 @@ addRule('uniqueSampleCode', async (value) => {
 ```
 
 A rule receives `(value, args, ctx)`, where `ctx` holds `el`, `group`, `form` and `validator`. Pass `{ validate, message, skipEmpty: false }` instead of a function if the rule must also run on empty fields.
+
+## Extending Litmus
+
+Each project used to edit its own copy of `deforayValidation.js`, adding mail-server checks, keypress filters or PIN codes. That is how one file became 16 versions. With Litmus, the core file is the same everywhere, and a project's additions go in a small plugin file loaded after it:
+
+```html
+<script src="/assets/js/litmus.legacy.min.js"></script>
+<script src="/assets/js/litmus.myproject.js"></script>
+```
+
+```js
+// litmus.myproject.js
+Litmus.use({
+  name: 'myproject',
+
+  // New rules, or replacements for built-in ones
+  rules: {
+    sampleCode: {
+      validate: (value) => /^[A-Z]{3}\d{7}$/.test(value),
+      message: 'Sample codes look like ABC1234567.',
+    },
+  },
+
+  // Class names for old pages: class="isSampleCode", class="isBetween_1_10"
+  classes: {
+    isSampleCode: 'sampleCode',
+    'isBetween_*': 'between',             // the part after the prefix becomes the arguments
+    isPincode: 'digits|exactLength:6',    // a class can stand for several rules
+  },
+
+  // Characters to block while typing (opt-in: see Input filters)
+  filters: { sampleCode: /^[A-Z]{0,3}\d{0,7}$/ },
+  filterClasses: { isSampleCode: 'sampleCode' },
+
+  messages: { required: 'Ce champ est obligatoire.' },   // translations
+  checks: [(el) => el.dataset.locked && el.value ? 'This field is locked.' : ''],
+  presets: { adminlte: { container: '.form-group', classes: { container: 'has-error', invalid: '' } } },
+  defaults: { preset: 'adminlte' },      // every new Litmus.Validator
+  legacy: { display: 'inline' },         // every deforayValidator.init()
+
+  setup(Litmus) {
+    // anything else, e.g. replace deforayValidator.printError
+  },
+});
+```
+
+Every key is optional. Call `use()` before forms are set up. A plain function works too: `Litmus.use((Litmus) => { Litmus.addRule(...) })`.
+
+The same functions are available one at a time: `addRule`, `addClass`, `addFilter`, `addFilterClass`, `addFieldCheck` and `setMessages`.
+
+Working examples, each tested, are in [`examples/plugins/`](examples/plugins/):
+
+| Plugin | Adds |
+| --- | --- |
+| [`india.js`](examples/plugins/india.js) | 10-digit mobile numbers, PIN codes, PAN, GSTIN, and keypress filters for `.isMobile`, `.isNumber` and `.isPincode` |
+| [`bootstrap3.js`](examples/plugins/bootstrap3.js) | inline Bootstrap 3 / AdminLTE 2 messages for every old form; messages translated by PHP |
+| [`mail-server.js`](examples/plugins/mail-server.js) | a host name rule for mail settings; errors in a Bootstrap alert instead of `alert()` |
+
+Copy one as a starting point.
+
+### Rules for one form only
+
+```js
+new Litmus.Validator('#shipment', {
+  rules: { boxCount: (value) => Number(value) <= 50 || 'A shipment holds at most 50 boxes.' },
+});
+```
+
+### Input filters
+
+A filter stops characters that can never be valid, as they are typed or pasted. Filters are opt-in, per field:
+
+```html
+<input name="pin" data-filter="digits">
+```
+
+Built-in filters: `digits`, `integer`, `numeric`, `phone` (a `+` only at the start), `alpha` and `alphaNum`. Add your own with a RegExp or a function. Either one must accept every partial value the user passes through while typing:
+
+```js
+Litmus.addFilter('pincode', /^\d{0,6}$/);           // not /^\d{6}$/, or no one could type the first digit
+Litmus.addFilterClass('isPincode', 'pincode');       // apply to class="isPincode" on old pages
+```
+
+A paste keeps the characters that fit (`PIN: 560-001` becomes `560001`). Deleting is never blocked. Filters only help the user: validation still checks the value.
 
 ## Messages
 
@@ -268,6 +352,7 @@ new Litmus.Validator('#form', {
   legacyClasses: true,
   useTitle: false,
   messages: {},
+  rules: {},                // rules for this form only
   summaryTarget: null,      // element or selector for the summary; default: top of the form
   summaryTitle: 'Please fix the following:',
   classes: { invalid: 'lt-invalid', valid: 'lt-valid', message: 'lt-message', summary: 'lt-summary', container: 'lt-has-error' },

@@ -7,7 +7,7 @@ const bundles = {
 };
 
 /** A fresh page with the built bundle loaded. Returns the window; alerts are recorded in window.alerts. */
-export function page(html, { bundle = 'modern', before } = {}) {
+export function page(html, { bundle = 'modern', before, plugins = [] } = {}) {
   const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>${html}</body></html>`, {
     runScripts: 'outside-only',
     pretendToBeVisual: true,
@@ -18,6 +18,9 @@ export function page(html, { bundle = 'modern', before } = {}) {
   window.HTMLElement.prototype.scrollIntoView = function () {};
   if (before) before(window);
   window.eval(bundles[bundle]);
+  for (const name of plugins) {
+    window.eval(readFileSync(new URL(`../examples/plugins/${name}.js`, import.meta.url), 'utf8'));
+  }
   return window;
 }
 

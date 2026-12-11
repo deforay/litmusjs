@@ -80,6 +80,8 @@ export interface Options {
   legacyClasses: boolean;
   useTitle: boolean;
   messages: Record<string, Message>;
+  /** Rules for this form only */
+  rules: Record<string, RuleFn | RuleDefinition>;
   summaryTarget: string | Element | null;
   summaryTitle: string;
   alert: (message: string) => void;
@@ -114,6 +116,32 @@ export function validate(target: string | HTMLElement, options?: Partial<Options
 export function addRule(name: string, definition: RuleFn | RuleDefinition, message?: Message): void;
 export function addFieldCheck(fn: (el: Element, ctx: RuleContext) => string | null | undefined | false): void;
 export function setMessages(overrides: Record<string, Message>): void;
+/** Lets a class name stand for rules: addClass('isPan', 'pan'), addClass('isBetween_*', 'between') */
+export function addClass(className: string, spec: string): void;
+/** def accepts every value the field may hold while typing, including partial ones. */
+export type FilterDef = RegExp | ((value: string, el: HTMLInputElement | HTMLTextAreaElement) => boolean);
+export function addFilter(name: string, def: FilterDef): void;
+export function addFilterClass(className: string, filterName: string): void;
+export function parseRules(spec: string): Array<{ name: string; args: string[] }>;
+
+export interface Plugin {
+  name?: string;
+  rules?: Record<string, RuleFn | RuleDefinition>;
+  messages?: Record<string, Message>;
+  classes?: Record<string, string>;
+  filters?: Record<string, FilterDef>;
+  filterClasses?: Record<string, string>;
+  checks?: Array<(el: Element, ctx: RuleContext) => string | null | undefined | false>;
+  presets?: Record<string, Partial<Options>>;
+  /** Defaults for every new Validator */
+  defaults?: Partial<Options>;
+  /** Defaults for every deforayValidator.init() */
+  legacy?: Partial<Options>;
+  setup?(api: LitmusApi): void;
+}
+export type LitmusApi = typeof import('./index');
+export function use(plugin: Plugin | ((api: LitmusApi) => void)): LitmusApi;
+export const plugins: Set<string>;
 export function isEmpty(value: unknown): boolean;
 export function toNumber(value: unknown): number;
 export function installLegacy(global?: Window): LegacyApi;

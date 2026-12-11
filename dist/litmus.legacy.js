@@ -127,6 +127,8 @@ function addRule(name, definition, message) {
   if (message !== undefined) def.message = message;
   if (typeof def.validate !== 'function') throw new TypeError(`Rule "${name}" needs a validate function`);
   registry.set(name, { skipEmpty: true, ...def });
+  // The rule's own message replaces the default; setMessages() can still change it later.
+  if (def.message !== undefined) messages[name] = def.message;
 }
 
 /**
@@ -234,27 +236,138 @@ addRule('match', (v, [target], { el, root }) => {
   return fieldsByName(root, el.name).every((x) => x === el || x.value === v);
 });
 
-/* Legacy class names from deforayValidation.js, mapped to rules. */
-const LEGACY_CLASSES = {
-  isRequired: [['required']],
-  isEmail: [['email']],
-  isNumeric: [['numeric']],
-  isAlpha: [['alpha']],
-  isAlphaNum: [['alphaNum']],
-  confirmPassword: [['match']],
-  isMobile: [['phone']],
-  isPincode: [['digits'], ['exactLength', ['6']]],
-  isValidPort: [['port']],
-  isValidSSL: [['in', ['tls', 'ssl', 'starttls', 'none']]],
-};
-const LEGACY_PREFIXED = /^(minLength|maxLength|exactLength|isNumericBetween)_(.+)$/;
+/** Parses 'required|minLength:3|in:a,b' into [{ name, args }]. */
+function parseRules(spec) {
+  const out = [];
+  for (const part of String(spec || '').split('|')) {
+    const token = part.trim();
+    if (!token) continue;
+    const i = token.indexOf(':');
+    out.push({ name: i < 0 ? token : token.slice(0, i), args: i < 0 ? [] : token.slice(i + 1).split(',') });
+  }
+  return out;
+}
 
-function legacyRules(cls) {
-  if (LEGACY_CLASSES[cls]) return LEGACY_CLASSES[cls];
-  const m = LEGACY_PREFIXED.exec(cls);
-  if (!m) return [];
-  const args = m[2].split('_');
-  return [[m[1] === 'isNumericBetween' ? 'between' : m[1], args]];
+/*
+ * Class names that stand for rules. The built-in ones are the classes of deforayValidation.js;
+ * projects add their own with addClass().
+ *   exact:  class="isRequired"        -> required
+ *   prefix: class="minLength_5"       -> minLength:5   (the part after the prefix, split on _, is the args)
+ */
+const classRules = new Map();
+const classPrefixes = new Map();
+
+/**
+ * Lets a class name stand for one or more rules.
+ *   addClass('isGstNumber', 'gst')
+ *   addClass('isPincode', 'digits|exactLength:6')
+ *   addClass('isBetween_*', 'between')     // class="isBetween_1_10" -> between:1,10
+ */
+function addClass(className, spec) {
+  if (className.endsWith('_*')) classPrefixes.set(className.slice(0, -1), parseRules(spec)[0].name);
+  else classRules.set(className, parseRules(spec));
+}
+
+addClass('isRequired', 'required');
+addClass('isEmail', 'email');
+addClass('isNumeric', 'numeric');
+addClass('isAlpha', 'alpha');
+addClass('isAlphaNum', 'alphaNum');
+addClass('confirmPassword', 'match');
+addClass('isMobile', 'phone');
+addClass('isPincode', 'digits|exactLength:6');
+addClass('isValidPort', 'port');
+addClass('isValidSSL', 'in:tls,ssl,starttls,none');
+addClass('minLength_*', 'minLength');
+addClass('maxLength_*', 'maxLength');
+addClass('exactLength_*', 'exactLength');
+addClass('isNumericBetween_*', 'between');
+
+function rulesForClass(cls) {
+  if (classRules.has(cls)) return classRules.get(cls);
+  for (const [prefix, name] of classPrefixes) {
+    if (cls.startsWith(prefix) && cls.length > prefix.length) {
+      return [{ name, args: cls.slice(prefix.length).split('_') }];
+    }
+  }
+  return [];
+}
+
+/* ------------------------------------------------------------------ *
+ * Input filters: stop characters that can never be valid as they are typed or pasted.
+ * Opt-in per field: data-filter="digits", or a class mapped with addFilterClass().
+ * ------------------------------------------------------------------ */
+
+const filters = new Map();
+const filterClasses = new Map();
+
+/**
+ * Registers a filter. def is a RegExp, or a function, that accepts every value
+ * the field may hold while the user is still typing, including partial ones.
+ *   addFilter('pincode', /^\d{0,6}$/)
+ *   addFilter('upper', (value) => value === value.toUpperCase())
+ */
+function addFilter(name, def) {
+  filters.set(name, typeof def === 'function' ? def : (value) => def.test(value));
+}
+
+/** Applies a filter to every field with this class, e.g. addFilterClass('isMobile', 'phone'). */
+function addFilterClass(className, filterName) {
+  filterClasses.set(className, filterName);
+}
+
+addFilter('digits', /^\d*$/);
+addFilter('integer', /^[-+]?\d*$/);
+addFilter('numeric', /^[-+]?\d*\.?\d*$/);
+addFilter('phone', /^\+?[\d\s().-]*$/);
+addFilter('alpha', /^[\p{L}\p{M}\s]*$/u);
+addFilter('alphaNum', /^[\p{L}\p{M}\p{N}]*$/u);
+
+function filtersFor(el) {
+  const names = splitClasses(el.getAttribute('data-filter'));
+  for (const cls of el.classList) if (filterClasses.has(cls)) names.push(filterClasses.get(cls));
+  return names.filter((n) => {
+    if (filters.has(n)) return true;
+    warnOnce(`filter:${n}`, `Unknown filter "${n}" on`, el);
+    return false;
+  });
+}
+
+function onBeforeInput(e) {
+  const el = e.target;
+  if (!el || !FIELD_TAGS.has(el.tagName) || el.tagName === 'SELECT' || e.isComposing) return;
+  if (!e.inputType || !e.inputType.startsWith('insert')) return; // deleting is always allowed
+  const names = filtersFor(el);
+  if (!names.length) return;
+  let start;
+  let end;
+  try {
+    start = el.selectionStart;
+    end = el.selectionEnd;
+  } catch {
+    return; // type=email/number have no selection API
+  }
+  if (start == null) return;
+  const data = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+  const accepts = (text) => {
+    const next = el.value.slice(0, start) + text + el.value.slice(end);
+    return names.every((n) => filters.get(n)(next, el));
+  };
+  if (accepts(data)) return;
+  e.preventDefault();
+  if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') {
+    // Keep the characters that fit, rather than ignoring the whole paste.
+    let kept = '';
+    for (const ch of data) if (accepts(kept + ch)) kept += ch;
+    if (kept) {
+      el.setRangeText(kept, start, end, 'end');
+      el.dispatchEvent(new (el.ownerDocument.defaultView.Event)('input', { bubbles: true }));
+    }
+  }
+}
+
+if (globalThis.document && typeof globalThis.document.addEventListener === 'function') {
+  globalThis.document.addEventListener('beforeinput', onBeforeInput, true);
 }
 
 /* ------------------------------------------------------------------ *
@@ -302,6 +415,8 @@ const defaults = {
   /** Use the field's title attribute as its error message (as the old library did) */
   useTitle: false,
   messages: {},
+  /** Rules for this form only: { name: fn | { validate, message, skipEmpty } } */
+  rules: {},
   summaryTarget: null,
   summaryTitle: 'Please fix the following:',
   alert: (message) => globalThis.alert(message),
@@ -385,6 +500,7 @@ class Validator {
     const user = { ...this._userOptions, ...options };
     user.classes = { ...this._userOptions.classes, ...options.classes };
     user.messages = { ...this._userOptions.messages, ...options.messages };
+    user.rules = { ...this._userOptions.rules, ...options.rules };
     this._userOptions = user;
     const fromHtml = this._htmlOptions();
     const preset = presets[user.preset ?? fromHtml.preset] || {};
@@ -394,7 +510,8 @@ class Validator {
       ...fromHtml,
       ...user,
       classes: { ...defaults.classes, ...preset.classes, ...user.classes },
-      messages: { ...user.messages },
+      messages: { ...defaults.messages, ...user.messages },
+      rules: { ...defaults.rules, ...user.rules },
     };
     if (this.options.injectStyles) injectStyles(this.doc, this.options.nonce);
     if (this.options.handleSubmit && this.root.tagName === 'FORM') this.root.noValidate = true;
@@ -435,15 +552,7 @@ class Validator {
       seen.add(name);
       out.push({ name, args: args.map(String) });
     };
-    const spec = el.getAttribute('data-validate');
-    if (spec) {
-      for (const part of spec.split('|')) {
-        const token = part.trim();
-        if (!token) continue;
-        const i = token.indexOf(':');
-        add(i < 0 ? token : token.slice(0, i), i < 0 ? [] : token.slice(i + 1).split(','));
-      }
-    }
+    for (const r of parseRules(el.getAttribute('data-validate'))) add(r.name, r.args);
     if (this.options.nativeAttributes) {
       if (el.required) add('required');
       if (el.type === 'email') add('email');
@@ -459,7 +568,7 @@ class Validator {
     }
     if (this.options.legacyClasses) {
       for (const cls of el.classList) {
-        for (const [name, args] of legacyRules(cls)) add(name, args);
+        for (const r of rulesForClass(cls)) add(r.name, r.args);
       }
     }
     out.sort((a, b) => (b.name === 'required') - (a.name === 'required'));
@@ -607,10 +716,17 @@ class Validator {
     return this._runRules(unit.rules, 0, ctx, isEmpty(ctx.value));
   }
 
+  /** A rule from options.rules (this form only), else the global registry. */
+  _rule(name) {
+    const local = this.options.rules?.[name];
+    if (local) return typeof local === 'function' ? { validate: local, skipEmpty: true } : { skipEmpty: true, ...local };
+    return registry.get(name);
+  }
+
   _runRules(list, start, ctx, empty) {
     for (let i = start; i < list.length; i++) {
       const { name, args } = list[i];
-      const rule = registry.get(name);
+      const rule = this._rule(name);
       if (!rule) {
         warnOnce(`rule:${name}`, `Unknown rule "${name}" on`, ctx.el);
         continue;
@@ -649,7 +765,8 @@ class Validator {
     const key = `msg${name[0].toUpperCase()}${name.slice(1)}`;
     let m = el.dataset[key] ?? el.dataset.msg;
     if (m == null && el.title && (this.options.useTitle || el.classList.contains('useTitle'))) m = el.title;
-    if (m == null) m = this.options.messages[name] ?? messages[name] ?? registry.get(name)?.message ?? messages.invalid;
+    if (m == null) m = this.options.messages[name] ?? this.options.rules?.[name]?.message
+      ?? messages[name] ?? registry.get(name)?.message ?? messages.invalid;
     if (typeof m === 'function') m = m(args, ctx);
     return String(m)
       .replace(/\{(\d+)\}/g, (_, i) => args[i] ?? '')
@@ -1044,6 +1161,70 @@ function validate(target, options = {}) {
 /** All registered rules, by name. */
 const rules = registry;
 
+let legacyApi = null;
+const pendingLegacyDefaults = {};
+
+/**
+ * Adds a project's own rules, class names, filters, messages and settings in one call.
+ * Load the plugin after Litmus and before forms are set up. See README "Extending Litmus".
+ *
+ *   Litmus.use({
+ *     name: 'myproject',
+ *     rules:    { smtpHost: (v) => /^[\w.-]+$/.test(v) },
+ *     messages: { smtpHost: 'Please enter a valid host name.' },
+ *     classes:  { isSmtpHost: 'smtpHost' },
+ *     filters:  { hostname: /^[\w.-]*$/ },
+ *     filterClasses: { isSmtpHost: 'hostname' },
+ *     checks:   [(el) => ...],
+ *     presets:  { adminlte: { ... } },
+ *     defaults: { display: 'inline' },          // every new Validator
+ *     legacy:   { display: 'inline' },          // every deforayValidator.init()
+ *     setup(Litmus) { ... },                    // anything else
+ *   });
+ *
+ * A plain function also works: Litmus.use((Litmus) => { Litmus.addRule(...) }).
+ */
+function use(plugin) {
+  const api = getApi();
+  if (typeof plugin === 'function') {
+    plugin(api);
+    return api;
+  }
+  const p = plugin || {};
+  for (const [name, def] of Object.entries(p.rules || {})) addRule(name, def);
+  if (p.messages) setMessages(p.messages);
+  for (const [cls, spec] of Object.entries(p.classes || {})) addClass(cls, spec);
+  for (const [name, def] of Object.entries(p.filters || {})) addFilter(name, def);
+  for (const [cls, name] of Object.entries(p.filterClasses || {})) addFilterClass(cls, name);
+  for (const fn of p.checks || []) addFieldCheck(fn);
+  Object.assign(presets, p.presets || {});
+  if (p.defaults) {
+    const { classes, messages: msgs, rules: localRules, ...rest } = p.defaults;
+    Object.assign(defaults, rest);
+    if (classes) defaults.classes = { ...defaults.classes, ...classes };
+    if (msgs) defaults.messages = { ...defaults.messages, ...msgs };
+    if (localRules) defaults.rules = { ...defaults.rules, ...localRules };
+  }
+  if (p.legacy) {
+    Object.assign(pendingLegacyDefaults, p.legacy);
+    if (legacyApi) Object.assign(legacyApi.defaults, p.legacy);
+  }
+  if (typeof p.setup === 'function') p.setup(api);
+  if (p.name) plugins.add(p.name);
+  return api;
+}
+
+/** Names of the plugins added with use(), e.g. Litmus.plugins.has('myproject'). */
+const plugins = new Set();
+
+function getApi() {
+  return {
+    version, Validator, attach, validate, use, plugins,
+    addRule, addClass, addFilter, addFilterClass, addFieldCheck, setMessages, parseRules,
+    rules, messages, presets, defaults, isEmpty, toNumber, installLegacy,
+  };
+}
+
 /* ------------------------------------------------------------------ *
  * Backward compatibility with deforayValidation.js
  * ------------------------------------------------------------------ */
@@ -1069,6 +1250,7 @@ function installLegacy(global = globalThis) {
       nativeAttributes: false,
       validateHidden: true,
       validateDisabled: true,
+      ...pendingLegacyDefaults,
     },
     settings: null,
     form: null,
@@ -1117,6 +1299,7 @@ function installLegacy(global = globalThis) {
   };
 
   global.deforayValidator = api;
+  legacyApi = api;
 
   // Old helpers that some pages call directly. Same signatures and results as before.
   const empty = (s) => s == null || String(s).length === 0;
@@ -1143,6 +1326,6 @@ function installLegacy(global = globalThis) {
   return api;
 }
 
-global.Litmus = { version, isEmpty, toNumber, addRule, addFieldCheck, messages, setMessages, defaults, presets, Validator, attach, validate, rules, installLegacy };
+global.Litmus = { version, isEmpty, toNumber, addRule, addFieldCheck, messages, setMessages, parseRules, addClass, addFilter, addFilterClass, defaults, presets, Validator, attach, validate, rules, use, plugins, installLegacy };
 installLegacy(global);
 })(typeof window !== 'undefined' ? window : globalThis);
