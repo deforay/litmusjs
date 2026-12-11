@@ -1,6 +1,6 @@
 {
   "name": "@deforay/litmus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Declarative form validation with no dependencies: inline messages, themeable with CSS variables, and backward compatible with deforayValidation.js.",
   "license": "MIT",
   "repository": {
