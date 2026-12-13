@@ -4,7 +4,7 @@
  * Restyle it by overriding these custom properties on :root, on one form, or on any container.
  * Most changes need no selectors of your own.
  *
- *   #myForm { --lt-error: #d92d20; --lt-message-size: 0.75rem; }
+ *   #myForm { --lt-error: #d92d20; --lt-message-size: 0.75em; }
  *
  * Ready-made variants: add .lt-theme-dark or .lt-theme-legacy to any ancestor.
  */
@@ -16,15 +16,15 @@
   --lt-valid-ring: rgb(7 148 85 / 0.18);
   --lt-ring-width: 3px;
 
-  --lt-message-size: 0.8125rem;
+  --lt-message-size: 0.875em;
   --lt-message-weight: 500;
-  --lt-message-gap: 0.375rem;
+  --lt-message-gap: 0.375em;
   --lt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17Zm0 11.75a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2ZM10 5a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0V6a1 1 0 0 0-1-1Z'/%3E%3C/svg%3E");
 
   --lt-summary-bg: #fef3f2;
   --lt-summary-border: #fecdca;
   --lt-summary-text: #7a271a;
-  --lt-summary-radius: 0.5rem;
+  --lt-summary-radius: 0.5em;
 
   --lt-speed: 160ms;
 }
@@ -91,19 +91,19 @@
 
 /* Error summary */
 .lt-summary {
-  margin: 0 0 1rem;
-  padding: 0.875rem 1rem;
+  margin: 0 0 1em;
+  padding: 0.875em 1em;
   border: 1px solid var(--lt-summary-border);
   border-radius: var(--lt-summary-radius);
   background: var(--lt-summary-bg);
   color: var(--lt-summary-text);
-  font-size: 0.9rem;
+  font-size: 0.9em;
   line-height: 1.5;
   animation: lt-in var(--lt-speed) ease-out;
 }
 .lt-summary:focus { outline: 2px solid var(--lt-error); outline-offset: 2px; }
-.lt-summary-title { margin: 0 0 0.25rem; font-weight: 600; }
-.lt-summary ul { margin: 0; padding-inline-start: 1.25rem; }
+.lt-summary-title { margin: 0 0 0.25em; font-weight: 600; }
+.lt-summary ul { margin: 0; padding-inline-start: 1.25em; }
 .lt-summary a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .lt-summary a:hover { text-decoration-thickness: 2px; }
 

@@ -479,7 +479,7 @@ Everything is a CSS variable, so a theme is a few lines and needs no selectors. 
   --lt-error: #d92d20;
   --lt-error-bg: #fff;
   --lt-error-ring: rgb(217 45 32 / 0.2);
-  --lt-message-size: 0.75rem;
+  --lt-message-size: 0.75em;
 }
 ```
 
